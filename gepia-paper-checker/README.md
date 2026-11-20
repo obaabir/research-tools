@@ -2,6 +2,25 @@
 
 প্রতিটা **gene × cancer** জোড়ার জন্য tool বলে দেয়: **এই gene নিয়ে এই cancer-এ সত্যিই research হয়েছে, নাকি শুধু নাম উল্লেখ আছে।** প্রতিটা সিদ্ধান্তের সাথে প্রমাণও দেখায়।
 
+## দুইটা mode (Dashboard → Settings → What to check)
+### ১. Pan-cancer mode (ডিফল্ট)
+প্রতি gene-এ **একটা** Google Scholar search হয়: `"X" ("pan-cancer" OR "pancancer" OR "pan cancer")`
+
+| পাওয়া গেলে | ফল |
+|---|---|
+| Pan-cancer paper-এর **title-এ X** আছে | ✅ X-এর pan-cancer analysis হয়েছে, তাই **X বাদ** |
+| Title-এ pan-cancer, আর snippet বা abstract-এ **X-এর নিজের ফলাফল** আছে | ✅ **X বাদ** |
+| **Gene family**-র pan-cancer paper (যেমন "ARMCX genes", যেখানে X = ARMCX7P) | ❌ research হয়নি, **X রাখো** |
+| **অন্য gene-এর** pan-cancer paper, X শুধু লিস্টে | ❌ research হয়নি, **X রাখো** |
+| কোনো pan-cancer result নেই | ❌ research হয়নি, **X রাখো** |
+| Search fail বা CAPTCHA | ⚠️ (কখনো ❌ ধরা হয় না) |
+
+Family বা লিস্টকে research হিসেবে গুনতে চাইলে `lib/rules.js` → `pancancer.familyCountsAsResearch` / `listCountsAsResearch` = `true` করো।
+Matrix-এ এই mode-এর ফলাফল **PAN** কলামে দেখায়।
+
+### ২. Gene × cancer mode
+আগের নিয়ম: নির্দিষ্ট একটা cancer-এ (যেমন COAD) gene নিয়ে research হয়েছে কিনা। নিচের অংশগুলো এই mode-এর জন্য।
+
 ## Install / Update
 1. `chrome://extensions` খোলো → **Developer mode** চালু করো।
 2. আগে থেকে install করা থাকলে কার্ডে **↻ reload** চাপো। না থাকলে **Load unpacked** চাপো, তারপর এই ফোল্ডারটা দাও।

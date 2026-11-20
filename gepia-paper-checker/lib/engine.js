@@ -147,7 +147,7 @@
       }
 
       let geneZero = false;
-      if (rules.geneLevelPrecheck) {
+      if (rules.geneLevelPrecheck && code !== 'PAN') {      // pan-cancer mode = one search per gene, a precheck only adds a request
         const g = geneQuery(gene);
         const r0 = await fetchQuery(g);
         if (r0.status === 'stopped') return { stopped: true };

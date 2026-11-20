@@ -218,13 +218,14 @@
   };
 
   // ---------------- add genes ----------------
-  $('cancers').innerHTML = CODES.map(c => `<label title="${UI.esc(CANCERS[c].name)}"><input type="checkbox" value="${c}">${c}</label>`).join('');
+  $('cancers').innerHTML = CODES.filter(c => !CANCERS[c].pseudo).map(c => `<label title="${UI.esc(CANCERS[c].name)}"><input type="checkbox" value="${c}">${c}</label>`).join('');
   $('c-all').onclick = () => document.querySelectorAll('#cancers input').forEach(i => { i.checked = true; });
   $('c-none').onclick = () => document.querySelectorAll('#cancers input').forEach(i => { i.checked = false; });
   $('b-add').onclick = async () => {
     const genes = [...new Set($('genes').value.split(/[\s,;]+/).map(s => s.trim()).filter(s => /^[A-Za-z0-9][A-Za-z0-9.\-_]*$/.test(s)))];
-    const codes = [...document.querySelectorAll('#cancers input:checked')].map(i => i.value);
-    if (!genes.length || !codes.length) { $('add-msg').textContent = 'Enter at least one gene and choose at least one cancer.'; return; }
+    const pan = rules.mode === 'pancancer';
+    const codes = pan ? ['PAN'] : [...document.querySelectorAll('#cancers input:checked')].map(i => i.value).filter(c => c !== 'PAN');
+    if (!genes.length || !codes.length) { $('add-msg').textContent = pan ? 'Enter at least one gene.' : 'Enter at least one gene and choose at least one cancer.'; return; }
     const keys = [];
     genes.forEach(g => codes.forEach(c => keys.push(g + '|' + c)));   // gene order -> best cache reuse
     if ($('recheck').checked) {
@@ -251,6 +252,11 @@
 
   // ---------------- settings ----------------
   function fillSettings() {
+    const pan = rules.mode === 'pancancer';
+    $('mode-pan').checked = pan; $('mode-cancer').checked = !pan;
+    $('pan-note').hidden = !pan;
+    document.querySelector('.cancers-head').style.display = pan ? 'none' : '';
+    $('cancers').style.display = pan ? 'none' : '';
     $('src-scholar').checked = !rules.verify.enabled; $('src-verify').checked = !!rules.verify.enabled;
     $('verify-opts').setAttribute('aria-disabled', String(!rules.verify.enabled));
     $('v-cc').checked = rules.verify.crossCheck; $('v-ccf').checked = rules.verify.crossCheckFirst; $('v-jp').checked = rules.verify.journalPages;
@@ -263,6 +269,7 @@
     const n = (id, lo, hi, d) => { const v = parseFloat($(id).value); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
     const s = {
       delayMinSec: n('s-dmin', 1, 600, R0.delayMinSec), delayMaxSec: n('s-dmax', 1, 600, R0.delayMaxSec), topN: n('s-topn', 1, 20, R0.topN),
+      mode: $('mode-cancer').checked ? 'cancer' : 'pancancer',
       geneLevelPrecheck: $('s-pre').checked, useFullNameQuery: $('s-name').checked, useAliasQuery: $('s-alias').checked, simpleMode: $('s-simple').checked,
       verify: { ...rules.verify, enabled: $('src-verify').checked, crossCheck: $('v-cc').checked, crossCheckFirst: $('v-ccf').checked,
                 journalPages: $('v-jp').checked, apiKey: $('v-key').value.trim(), email: $('v-email').value.trim() }
@@ -282,7 +289,7 @@
     if (!ok) { $('src-scholar').checked = true; banner('Verification needs permission to read PubMed / journal pages. It stays off (Google Scholar only).', 'warn'); }
     saveSettings();
   });
-  ['src-scholar', 'v-cc', 'v-ccf', 'v-jp', 'v-key', 'v-email', 's-dmin', 's-dmax', 's-topn', 's-pre', 's-name', 's-alias', 's-simple']
+  ['mode-pan', 'mode-cancer', 'src-scholar', 'v-cc', 'v-ccf', 'v-jp', 'v-key', 'v-email', 's-dmin', 's-dmax', 's-topn', 's-pre', 's-name', 's-alias', 's-simple']
     .forEach(id => $(id).addEventListener('change', saveSettings));
   $('hgnc-file').addEventListener('change', async e => {
     const f = e.target.files[0];

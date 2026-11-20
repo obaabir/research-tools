@@ -254,12 +254,119 @@
     return out;
   }
 
+  // ================================================================ PAN-CANCER MODE
+  // Is this paper a pan-cancer analysis OF gene X?
+  //   DIRECT  : X named in the title of a pan-cancer paper, or pan-cancer title + an X-specific finding in the text
+  //   MENTION : gene-family pan-cancer study (X is one member) or another gene's pan-cancer study with X in a list
+  //   NOT_RELEVANT : not a pan-cancer paper, or the symbol is an ordinary word
+  //   UNDETERMINED : X not visible in the Scholar title/snippet
+  function familyOf(title, gene) {
+    const re = /\b([A-Z][A-Za-z0-9]{1,})(?:\s+gene)?\s+(?:family|genes|members|paralogs|isoforms)\b|\b([A-Z][A-Z0-9]{2,})s\b/g;
+    let m;
+    while ((m = re.exec(title))) {
+      const t = (m[1] || m[2] || '').toUpperCase();
+      if (t && t !== gene.toUpperCase() && gene.toUpperCase().startsWith(t)) return m[0];
+    }
+    return null;
+  }
+
+  function scorePanPaper(p, ctx) {
+    const rules = ctx.rules, P = rules.paper, cc = compiled(rules), PC = rules.pancancer || {};
+    const level = p.level || 'snippet';
+    const title = p.title || '';
+    const body = level === 'snippet' ? (p.snippet || '') : [p.abstract, p.snippet].filter(Boolean).join(' … ');
+    const kws = p.keywords || [], meshNames = (p.mesh || []).map(m => m.name || m), suppl = p.suppl || [];
+    const local = { ...ctx, itemText: [title, body, kws.join(' '), meshNames.join(' ')].join(' \n ') };
+    const linked = !!(p.pmid && ctx.geneLinks && ctx.geneLinks.has(String(p.pmid)));
+    const raw = s => { const r = CL.symbolRegex(ctx.gene); r.lastIndex = 0; return r.test(s); };
+    if (ctx.matchers[0].ambiguous && (linked || kws.some(raw) || meshNames.concat(suppl).some(raw))) {
+      local.matchers = ctx.matchers.map(m => ({ ...m, ambiguous: false, re: new RegExp(m.re.source, m.re.flags) }));
+    }
+    const signals = [], trace = [];
+    const res = (label, why, extra) => ({ label, why, signals, trace, level, score: extra && extra.score || 0,
+      excerpt: extra && extra.excerpt || '', cancerTerm: extra && extra.panTerm || null, excluded: p.retracted ? 'retracted' : null });
+    if (p.retracted) signals.push('Retracted');
+    if (level === 'snippet') signals.push('Snippet only');
+
+    const T = markGene(title, local), B = markGene(body, local);
+    const inKw = kws.some(k => markGene(k, local).count > 0);
+    if (T.count) signals.push('Gene in title');
+    if (inKw) signals.push('In keywords');
+    const panTitle = ctx.cancerOf(title);
+    const panAny = panTitle || ctx.cancerOf(body + ' \n ' + kws.join(' ; '));
+    if (panAny) signals.push('Pan-cancer: ' + panAny);
+
+    if (!T.count && !B.count && !inKw) {
+      if (raw(title + ' ' + body)) { signals.push('Ambiguous symbol'); trace.push(`"${ctx.gene}" used as an ordinary word`); return res('NOT_RELEVANT', 'symbol used as an ordinary word, not the gene'); }
+      trace.push('gene not visible in the title/snippet');
+      return res('UNDETERMINED', level === 'snippet' ? 'gene not visible in the Scholar title/snippet' : 'gene not in title, abstract or keywords');
+    }
+    if (!panAny) { signals.push('Not pan-cancer'); trace.push('no pan-cancer term in title/snippet/abstract'); return res('NOT_RELEVANT', 'not a pan-cancer analysis'); }
+
+    const sents = sentences(B.marked);
+    const geneSents = sents.filter(s => s.includes('§G§'));
+    const listSent = s => !!CL.listContext(s.replace(/§G§/g, ctx.gene), ctx.matchers, rules) || cc.mention.test(s.replace(/pan-?cancer/ig, ''));
+    const gcHits = [T.marked, ...geneSents].filter(s => cc.gc.some(r => r.test(s)));
+    const findingSent = geneSents.find(s => !listSent(s) && cc.verb.test(s));
+    const excerpt = ((gcHits.find(s => s !== T.marked)) || findingSent || geneSents[0] || '').replace(/§G§/g, ctx.gene).slice(0, 400);
+    const extra = { panTerm: panAny, excerpt };
+
+    const fam = familyOf(title, ctx.gene);
+    if (fam && !(T.count && !CL.listContext(T.marked.replace(/§G§/g, ctx.gene), ctx.matchers, rules) && new RegExp('\\b' + ctx.gene + '\\b').test(title))) {
+      signals.push('Gene family');
+      trace.push(`title is about the "${fam}" family; ${ctx.gene} is one member`);
+      if (PC.familyCountsAsResearch) return res('DIRECT', `gene-family pan-cancer study ("${fam}")`, extra);
+      return res('MENTION', `gene-family pan-cancer study ("${fam}") — not a pan-cancer analysis of ${ctx.gene} itself`, extra);
+    }
+    if (T.count && !CL.listContext(T.marked.replace(/§G§/g, ctx.gene), ctx.matchers, rules)) {
+      trace.push(`${ctx.gene} named in the title of a pan-cancer paper`);
+      return res('DIRECT', `pan-cancer analysis with ${ctx.gene} in the title`, { ...extra, score: 10 });
+    }
+    if (panTitle && (gcHits.length || findingSent)) {
+      signals.push('Gene-centric finding');
+      trace.push(`pan-cancer title + ${ctx.gene}-specific finding in the ${level === 'snippet' ? 'snippet' : 'abstract'}`);
+      return res('DIRECT', `pan-cancer paper reporting a ${ctx.gene}-specific finding`, { ...extra, score: 8 });
+    }
+    if (B.count >= P.minAbstractMentionsForPattern && gcHits.length) {
+      signals.push('Gene-centric finding');
+      return res('DIRECT', `${ctx.gene} ${B.count}× with a gene-centric pattern in a pan-cancer text`, { ...extra, score: 8 });
+    }
+    if (geneSents.length && geneSents.every(listSent)) {
+      signals.push('List context');
+      trace.push(`${ctx.gene} only inside a gene list of another pan-cancer study`);
+      if (PC.listCountsAsResearch) return res('DIRECT', 'pan-cancer study listing the gene', extra);
+      return res('MENTION', `another gene's pan-cancer study — ${ctx.gene} only in a list`, extra);
+    }
+    if (level !== 'snippet') return res('MENTION', `${ctx.gene} appears in a pan-cancer paper without its own finding`, extra);
+    return res('UNDETERMINED', 'snippet too short to decide', extra);
+  }
+
+  function aggregatePan(gene, papers, queries) {
+    const counted = papers.filter(p => !p.excluded);
+    const by = l => counted.filter(p => p.label === l);
+    const D = by('DIRECT'), M = by('MENTION'), U = by('UNDETERMINED'), NR = by('NOT_RELEVANT');
+    const counts = { direct: D.length, supporting: 0, mention: M.length, undetermined: U.length, notRelevant: NR.length,
+                     retracted: papers.filter(p => p.excluded === 'retracted').length, examined: papers.length };
+    const failed = queries.filter(q => q.status !== 'ok' && q.status !== 'skipped');
+    const results = queries.reduce((n, q) => n + (q.count || 0), 0);
+    const trace = [`${queries.length} search(es): ` + queries.map(q => `${q.kind === 'pubmed' ? 'PubMed' : 'Scholar'} → ${q.status === 'ok' ? q.count + ' results' : q.status}`).join(', '),
+                   `${papers.length} paper(s): ${D.length} pan-cancer analysis of ${gene}, ${M.length} family/other-gene, ${U.length} undetermined, ${NR.length} not relevant`];
+    const out = (cls, confidence, rule, reason) => { trace.push(`→ ${rule}: ${reason}`); return { gene, cancer: 'PAN', cls, confidence, rule, reason, counts, trace }; };
+    if (D.length) return out('RESEARCH_FOUND', D.some(p => p.level !== 'snippet') ? 'High' : 'Medium', 'P1_PANCANCER_OF_GENE',
+                             `a pan-cancer analysis of ${gene} exists (${D.length} paper(s)) → exclude ${gene}`);
+    if (failed.length) return out('UNCLEAR', 'Low', 'P5_SEARCH_INCOMPLETE', `search not completed (${failed.map(f => f.status).join('; ')}) — never treated as "no research"`);
+    if (!papers.length && results === 0) return out('NO_RELEVANT', 'High', 'P3_NO_RESULTS', `Scholar has 0 pan-cancer results for ${gene}`);
+    if (M.length) return out('NO_RELEVANT', 'Medium', 'P2_ONLY_FAMILY_OR_LIST', `only gene-family or other-gene pan-cancer papers — counted as no research on ${gene} (your rule)`);
+    return out('NO_RELEVANT', 'Low', 'P4_NO_GENE_SPECIFIC', `no title/snippet shows a pan-cancer analysis of ${gene}`);
+  }
+
   // the whole cell from cached raw inputs (used live AND for re-classification without new requests)
   function classifyCell(gene, code, info, cands, queries, rules, extra) {
     rules = rules || DEFAULT_RULES;
     const ctx = makeCtx(gene, code, info, rules, extra);
+    const pan = code === 'PAN';
     const papers = dedupe(cands.map(candidateToPaper)).map(p => {
-      const s = scorePaper(p, ctx);
+      const s = pan ? scorePanPaper(p, ctx) : scorePaper(p, ctx);
       return {
         key: paperKey(p), title: p.title, year: p.year || '', journal: p.journal || '', pmid: p.pmid || '', doi: p.doi || '',
         url: p.url || '', scholarUrl: p.scholarUrl || '', level: p.level, via: p.via, fetch: p.fetch || [],
@@ -269,11 +376,11 @@
     });
     const order = { DIRECT: 0, SUPPORTING: 1, MENTION: 2, UNDETERMINED: 3, NOT_RELEVANT: 4 };
     papers.sort((a, b) => (a.excluded ? 1 : 0) - (b.excluded ? 1 : 0) || order[a.label] - order[b.label] || (b.score - a.score));
-    const cell = aggregateCell(gene, code, papers, queries, rules);
+    const cell = pan ? aggregatePan(gene, papers, queries) : aggregateCell(gene, code, papers, queries, rules);
     return { ...cell, papers, queries, mode: rules.verify && rules.verify.enabled ? 'verified' : 'scholar' };
   }
 
-  const API = { scorePaper, aggregateCell, classifyCell, candidateToPaper, dedupe, makeCtx, sentences };
+  const API = { scorePaper, scorePanPaper, aggregateCell, aggregatePan, familyOf, classifyCell, candidateToPaper, dedupe, makeCtx, sentences };
   if (isNode) module.exports = API;
   else root.GPC_PAPER = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

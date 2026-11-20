@@ -5,7 +5,19 @@
 // ============================================================================
 (function (root) {
   const RULES = {
-    version: 4,
+    version: 5,
+
+    // ================= MODE =================
+    // 'pancancer' (default): one Scholar search per gene:  "X" ("pan-cancer" OR "pancancer" OR "pan cancer")
+    //    ✅ = a pan-cancer analysis OF gene X exists  -> gene X is excluded
+    //    ❌ = no X-specific pan-cancer paper           -> gene X is new (keep it)
+    // 'cancer': the older gene × specific-cancer check (e.g. X in COAD).
+    mode: 'pancancer',
+    pancancer: {
+      // Your rule: these two kinds of papers do NOT count as research on X (they go to ❌ No research).
+      familyCountsAsResearch: false,   // "Pan-cancer analysis of ARMCX genes" when X = ARMCX7P
+      listCountsAsResearch: false      // pan-cancer paper about another gene, X only inside a list
+    },
 
     // ================= SOURCES =================
     // Default: Google Scholar ONLY (title + snippet + year + link).

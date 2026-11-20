@@ -57,6 +57,7 @@
     <details class="sb-sec" id="add">
       <summary class="sb-h" data-i="plus">Add genes</summary>
       <textarea id="genes" rows="3" placeholder="IGF2 NPTX2 EIF5AP4 …" aria-label="Gene symbols"></textarea>
+      <div class="hint" id="pan-note">Pan-cancer mode: each gene is checked once (column PAN); the cancer list below is not used.</div>
       <div class="cancers-head"><span>Cancers</span><button class="btn link" id="c-all">all 33</button><button class="btn link" id="c-none">none</button></div>
       <div id="cancers" class="cancers"></div>
       <label class="chk"><input type="checkbox" id="recheck"> Re-check combinations that already have a result</label>
@@ -66,6 +67,9 @@
 
     <details class="sb-sec" id="settings">
       <summary class="sb-h" data-i="sliders">Settings</summary>
+      <div class="sub">What to check</div>
+      <label class="radio"><input type="radio" name="mode" value="pancancer" id="mode-pan"> Pan-cancer: is there a pan-cancer analysis of the gene? <em>(default, 1 search per gene)</em></label>
+      <label class="radio"><input type="radio" name="mode" value="cancer" id="mode-cancer"> Gene × cancer: research on the gene in one cancer (e.g. COAD)</label>
       <div class="sub">Sources</div>
       <label class="radio"><input type="radio" name="src" value="scholar" id="src-scholar"> Google Scholar only <em>(default)</em></label>
       <label class="radio"><input type="radio" name="src" value="verify" id="src-verify"> Scholar + verify with PubMed / journal pages</label>

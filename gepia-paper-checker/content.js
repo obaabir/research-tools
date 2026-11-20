@@ -25,7 +25,10 @@
   let hideMarks = false;
   let message = '';
 
-  const dataset = () => (document.getElementById('degenes_select') || {}).value || '';
+  let mode = 'pancancer';                                   // same default as lib/rules.js; follows Dashboard → Settings
+  const gepiaDataset = () => (document.getElementById('degenes_select') || {}).value || '';
+  // the column a gene is checked in: PAN (pan-cancer mode) or the cancer chosen on GEPIA
+  const dataset = () => mode === 'pancancer' ? 'PAN' : gepiaDataset();
   const quote = s => '"' + String(s).replace(/"/g, '') + '"';
   const manualQuery = g => {
     const c = CANCERS[dataset()];
@@ -375,7 +378,8 @@
 
   function updatePanel() {
     const c = dataset();
-    $('.gpc-ds').textContent = c ? `${c} — ${(CANCERS[c] || {}).name || ''}` : '— (choose a Dataset and press List)';
+    $('.gpc-ds').textContent = c === 'PAN' ? 'Pan-cancer analysis (1 Scholar search per gene)'
+      : c ? `${c} — ${(CANCERS[c] || {}).name || ''}` : '— (choose a Dataset and press List)';
     const startBtn = $('.gpc-start');
     startBtn.textContent = `▶ Check on Scholar (${selected.size})`;
     const pg = pageGenes().ok;
@@ -417,8 +421,9 @@
 
   // ---------------- storage ----------------
   (async () => {
-    const d = await get(['cfg', 'job', 'uiTheme']);
+    const d = await get(['cfg', 'job', 'uiTheme', 'settings']);
     Object.assign(cfg, d.cfg || {});
+    if (d.settings && d.settings.mode) mode = d.settings.mode;
     applyTheme(d.uiTheme || 'dark');
     delete cfg.keyword;
     job = d.job || job;
@@ -437,6 +442,10 @@
   chrome.storage.onChanged.addListener(async (ch, area) => {
     if (area !== 'local') return;
     if (ch.uiTheme) applyTheme(ch.uiTheme.newValue || 'dark');
+    if (ch.settings) {
+      const m = (ch.settings.newValue || {}).mode || 'pancancer';
+      if (m !== mode) { mode = m; await loadIdx(); renderAll(); updatePanel(); }
+    }
     if (ch.job) { job = ch.job.newValue || job; refreshQueued(); }
     if (ch['idx:' + dataset()]) idxMap = ch['idx:' + dataset()].newValue || {};
     if (ch.job || ch['idx:' + dataset()]) { renderAll(); updatePanel(); }

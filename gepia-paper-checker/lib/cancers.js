@@ -74,7 +74,11 @@
     UCS:  { name: 'Uterine carcinosarcoma', codeSafe: true, mesh: ['Carcinosarcoma'],
             synonyms: ['uterine carcinosarcoma', 'carcinosarcoma', 'malignant mixed Mullerian tumor'] },
     UVM:  { name: 'Uveal melanoma', codeSafe: true, mesh: ['Uveal Neoplasms'],
-            synonyms: ['uveal melanoma', 'ocular melanoma', 'choroidal melanoma'] }
+            synonyms: ['uveal melanoma', 'ocular melanoma', 'choroidal melanoma'] },
+    // Not a TCGA cancer: the "pan-cancer" pseudo-column used by Pan-cancer mode.
+    // "X" + one of these terms = a pan-cancer analysis of gene X.
+    PAN:  { name: 'Pan-cancer analysis', codeSafe: false, mesh: [], pseudo: true,
+            synonyms: ['pan-cancer', 'pancancer', 'pan cancer', 'pan-cancers', 'across cancer types', 'across 33 cancer types', 'multiple cancer types', 'human cancers'] }
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CANCERS;

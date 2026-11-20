@@ -71,6 +71,27 @@ check('10c', 'same, simple mode switched on', 'NO_RELEVANT (Low)', lab(r), r.cls
 r = cell('SNRPGP2', 'ACC', [], RULES, [{ q: 'q', kind: 'scholar', status: 'ok', count: 0 }]);
 check('10d', 'completed search, 0 results', 'NO_RELEVANT (High)', lab(r), r.cls === 'NO_RELEVANT' && r.confidence === 'High');
 
+// pan-cancer mode (default): "X" + pan-cancer search, your rules
+{
+  const P = (g, items, n) => PA.classifyCell(g, 'PAN', null, items.map(snCand), [{ q: 'q', kind: 'scholar', status: 'ok', count: n ?? items.length }], RULES);
+  r = P('IGF2', [{ t: 'Pan-cancer analysis of somatic copy-number alterations implicates IRS4 and IGF2 in enhancer hijacking', s: '… pan-cancer …', y: '2017', url: 'u1' }]);
+  check('PC1', 'pan-cancer paper with X in the title', '✅ FOUND → exclude X', lab(r), r.cls === 'RESEARCH_FOUND');
+  r = P('NPTX2', [{ t: 'Comprehensive pan-cancer analysis reveals immune roles of secreted proteins', s: '… high NPTX2 expression predicted poor survival in 12 cancer types …', y: '2023', url: 'u4' }]);
+  check('PC2', 'pan-cancer title + X-specific finding in snippet', '✅ FOUND → exclude X', lab(r), r.cls === 'RESEARCH_FOUND');
+  r = P('ARMCX7P', [{ t: 'Pan-cancer analysis of ARMCX genes identifies ARMCX1 as a novel suppressor gene for pancreatic carcinoma', s: '… The HIGH expression of ARMCX7P is related to poor survival in KIRP, LIHC, and READ …', y: '2022', url: 'u2' }]);
+  check('PC3', 'gene-family pan-cancer paper (your rule)', '❌ No research (keep X)', lab(r), r.cls === 'NO_RELEVANT' && r.rule === 'P2_ONLY_FAMILY_OR_LIST');
+  r = P('TOP2A', [{ t: 'A pan-cancer analysis of CDK1 reveals its prognostic role', s: '… hub genes including CCNB1, TOP2A, BUB1, CCNA2 and MAD2L1 were co-expressed …', y: '2021', url: 'u3' }]);
+  check('PC4', "another gene's pan-cancer paper, X only in a list (your rule)", '❌ No research (keep X)', lab(r), r.cls === 'NO_RELEVANT' && r.rule === 'P2_ONLY_FAMILY_OR_LIST');
+  r = P('IGF2', [{ t: 'Pancancer analysis uncovers an immunological role of the m6A reader IGF2BP2 in pancreatic cancer', s: '… IGF2BP2 expression …', y: '2024', url: 'u6' }]);
+  check('PC5', 'look-alike gene (IGF2BP2) in a pan-cancer paper', 'not counted for IGF2', lab(r), r.cls !== 'RESEARCH_FOUND');
+  r = P('RPS2P55', [], 0);
+  check('PC6', 'no pan-cancer results at all', '❌ No research (High)', lab(r), r.cls === 'NO_RELEVANT' && r.confidence === 'High');
+  r = PA.classifyCell('RPS2P55', 'PAN', null, [], [{ q: 'q', kind: 'scholar', status: 'blocked', count: 0 }], RULES);
+  check('PC7', 'blocked search in pan-cancer mode', '⚠️ Unclear, never "no research"', lab(r), r.cls === 'UNCLEAR');
+  const q = EN.planQueries('IGF2', 'PAN', null, RULES)[0].q;
+  check('PC8', 'search query', '"X" ("pan-cancer" OR "pancancer" OR "pan cancer")', q, q === '"IGF2" ("pan-cancer" OR "pancancer" OR "pan cancer")');
+}
+
 // parsers
 const jm = JO.parseMeta(F.journalHtml);
 check('P1', 'journal page meta tags parsed', 'abstract + keywords + DOI', `${jm.abstract.length} chars, kw=${jm.keywords.join('|')}, doi=${jm.doi}`, jm.abstract.length > 100 && jm.keywords.includes('NPTX2') && jm.doi === '10.2000/nptx2');
