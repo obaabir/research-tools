@@ -1,0 +1,74 @@
+/* GEPIA page: in-table marks + floating glass panel. Colours/type from ui/tokens.css. */
+
+/* ---------- inside GEPIA's table (light tokens) ---------- */
+.gpc-cb { margin-right: 6px; cursor: pointer; vertical-align: middle; width: 15px; height: 15px; accent-color: #5B62F0; }
+.gpc-tools { margin-left: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; font-family: var(--gx-font); }
+.gpc-badge { display: inline-flex; cursor: help; border-radius: 999px; }
+.gpc-badge:focus-visible { outline: none; box-shadow: var(--gx-focus); }
+.gpc-gs {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font: 600 10.5px var(--gx-font);
+  background: var(--gx-accent-soft); color: var(--gx-accent) !important; text-decoration: none !important;
+}
+.gpc-gs:hover { background: var(--gx-accent); color: #fff !important; }
+tr.gpc-row-has td { opacity: .5; }
+tr.gpc-row-has td:first-child > a { text-decoration: line-through !important; }
+tr.gpc-row-novel td { background: rgba(91, 100, 117, .07) !important; }
+tr.gpc-row-mention td { background: rgba(183, 121, 31, .07) !important; }
+tr.gpc-row-unclear td { background: rgba(147, 51, 234, .05) !important; }
+
+/* ---------- floating panel (glass) ---------- */
+#gpc-panel {
+  position: fixed; right: 18px; bottom: 18px; z-index: 99999; width: 340px; overflow: hidden;
+  background: var(--gx-glass-strong); color: var(--gx-text);
+  -webkit-backdrop-filter: var(--gx-blur); backdrop-filter: var(--gx-blur);
+  border: 1px solid var(--gx-glass-border); border-radius: var(--gx-r-panel);
+  box-shadow: var(--gx-shadow), var(--gx-glass-highlight);
+  font: var(--gx-fs-13)/var(--gx-lh) var(--gx-font); text-align: left;
+}
+#gpc-panel * { box-sizing: border-box; }
+#gpc-panel .gpc-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; border-bottom: 1px solid var(--gx-hairline); }
+#gpc-panel .gpc-logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--gx-accent-soft); color: var(--gx-accent); }
+#gpc-panel .gpc-title { flex: 1; font-weight: 600; font-size: var(--gx-fs-14); line-height: 1.2; }
+#gpc-panel .gpc-title small { display: block; font-size: 11px; font-weight: 400; color: var(--gx-text-3); margin-top: 2px; }
+#gpc-panel .gpc-toggle { width: 22px; text-align: center; color: var(--gx-text-3); font-size: 18px; }
+#gpc-panel .gpc-body { padding: 12px 14px 14px; max-height: 70vh; overflow: auto; }
+#gpc-panel.gpc-min .gpc-body { display: none; }
+#gpc-panel.gpc-min .gpc-head { border-bottom: 0; }
+
+#gpc-panel .gpc-tabs { display: flex; gap: 4px; padding: 3px; margin-bottom: 12px; border-radius: 10px; background: var(--gx-hover); }
+#gpc-panel .gpc-tabs button { flex: 1; height: 28px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: var(--gx-text-2); font: 500 var(--gx-fs-12) var(--gx-font); cursor: pointer; }
+#gpc-panel .gpc-tabs button.gpc-on { background: var(--gx-glass-solid); color: var(--gx-text); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
+#gpc-panel .gpc-cancer { font-size: var(--gx-fs-12); color: var(--gx-text-2); margin-bottom: 10px; }
+#gpc-panel .gpc-cancer b { color: var(--gx-text); font-weight: 600; }
+#gpc-panel label { display: block; font-size: 11.5px; color: var(--gx-text-3); }
+#gpc-panel .gpc-grid { display: flex; gap: 8px; }
+#gpc-panel .gpc-grid label { flex: 1; }
+#gpc-panel input[type=number] {
+  width: 100%; height: 32px; padding: 0 10px; margin: 4px 0 8px; border-radius: var(--gx-r-ctl);
+  border: 1px solid var(--gx-field-border); background: var(--gx-field); color: var(--gx-text); font: var(--gx-fs-13) var(--gx-font);
+}
+#gpc-panel input:focus-visible, #gpc-panel button:focus-visible { outline: none; box-shadow: var(--gx-focus); }
+#gpc-panel .gpc-chk { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: var(--gx-fs-13); color: var(--gx-text-2); }
+#gpc-panel .gpc-chk input { accent-color: var(--gx-accent); }
+#gpc-panel button {
+  height: 32px; border-radius: var(--gx-r-ctl); border: 1px solid var(--gx-field-border); background: var(--gx-field); color: var(--gx-text);
+  font: 500 var(--gx-fs-12) var(--gx-font); cursor: pointer; transition: background var(--gx-t) var(--gx-ease), transform var(--gx-t) var(--gx-ease);
+}
+#gpc-panel button:hover { background: var(--gx-hover); transform: translateY(-1px); }
+#gpc-panel .gpc-primary { width: 100%; margin-bottom: 8px; }
+#gpc-panel .gpc-gold { width: 100%; height: 36px; margin: 8px 0 6px; background: var(--gx-accent); border-color: transparent; color: #fff; font-size: var(--gx-fs-13); }
+#gpc-panel .gpc-gold:hover { background: var(--gx-accent-strong); }
+#gpc-panel .gpc-dash { width: 100%; background: transparent; border-color: transparent; color: var(--gx-accent); }
+#gpc-panel .gpc-row { display: flex; gap: 6px; }
+#gpc-panel .gpc-row button { flex: 1; padding: 0 6px; }
+#gpc-panel .gpc-progress { height: 5px; margin: 8px 0 4px; border-radius: 3px; background: var(--gx-hover); overflow: hidden; }
+#gpc-panel .gpc-progress div { height: 100%; background: var(--gx-accent); transition: width .4s var(--gx-ease); }
+#gpc-panel .gpc-status, #gpc-panel .gpc-status2 { font-size: var(--gx-fs-12); color: var(--gx-text-2); margin-top: 6px; }
+#gpc-panel .gpc-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+#gpc-panel .gpc-hint { font-size: var(--gx-fs-12); color: var(--gx-text-3); margin: 0 0 6px; }
+#gpc-panel .gpc-list { max-height: 240px; overflow: auto; border: 1px solid var(--gx-hairline); border-radius: 10px; margin-bottom: 8px; }
+#gpc-panel .gpc-list > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--gx-hairline); cursor: help; }
+#gpc-panel .gpc-list > div:last-child { border-bottom: 0; }
+#gpc-panel .gpc-list > div:hover { background: var(--gx-hover); }
+#gpc-panel .gpc-empty { color: var(--gx-text-3); justify-content: center !important; padding: 12px !important; cursor: default !important; }
+#gpc-panel .gx-mono { font-family: var(--gx-mono); font-size: var(--gx-fs-12); }

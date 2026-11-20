@@ -1,0 +1,45 @@
+/* Evidence popup (glass card) — shared by the dashboard and the GEPIA page. Uses ui/tokens.css. */
+#gpch-card {
+  position: fixed; z-index: 2147483000; overflow: auto; padding: 14px 16px 12px;
+  background: var(--gx-glass-strong); color: var(--gx-text);
+  -webkit-backdrop-filter: var(--gx-blur); backdrop-filter: var(--gx-blur);
+  border: 1px solid var(--gx-glass-border); border-radius: var(--gx-r-panel);
+  box-shadow: var(--gx-shadow), var(--gx-glass-highlight);
+  font: var(--gx-fs-13)/var(--gx-lh) var(--gx-font); text-align: left;
+  animation: gxc-in var(--gx-t) var(--gx-ease);
+}
+#gpch-card[hidden] { display: none; }
+#gpch-card:focus { outline: none; box-shadow: var(--gx-shadow), var(--gx-focus); }
+@keyframes gxc-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+#gpch-card a { color: var(--gx-accent); text-decoration: none; }
+#gpch-card a:hover { text-decoration: underline; }
+#gpch-card a svg { vertical-align: -2px; }
+.gxc-close { position: absolute; top: 8px; right: 8px; border: 0; background: var(--gx-hover); color: var(--gx-text-2); width: 26px; height: 26px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; }
+.gxc-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-right: 26px; margin-bottom: 8px; }
+.gxc-title { font-size: var(--gx-fs-16); }
+.gxc-ov { background: var(--gx-accent-soft); border-left: 3px solid var(--gx-accent); padding: 6px 10px; border-radius: 6px; margin: 6px 0; color: var(--gx-text); }
+.gxc-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--gx-text-2); font-size: var(--gx-fs-12); font-variant-numeric: tabular-nums; margin-bottom: 6px; }
+.gxc-counts b { color: var(--gx-text); }
+.gxc-why { color: var(--gx-text-2); margin-bottom: 8px; }
+.gxc-sec { border-top: 1px solid var(--gx-hairline); padding-top: 8px; margin-top: 8px; }
+.gxc-sec-h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--gx-text-3); font-weight: 600; margin-bottom: 4px; }
+.gxc-sec-h span { color: var(--gx-text-2); margin-left: 4px; }
+.gxc-list { list-style: none; margin: 0; padding: 0; }
+.gxp { padding: 8px 0; border-bottom: 1px dashed var(--gx-hairline); }
+.gxp:last-child { border-bottom: 0; }
+.gxp-t { font-weight: 600; color: var(--gx-text); }
+.gxp-meta { color: var(--gx-text-3); font-size: var(--gx-fs-12); margin-top: 1px; }
+.gxp-s { color: var(--gx-text-2); margin-top: 4px; }
+.gxp-s.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.gxp-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.gxp-why { color: var(--gx-text-3); font-size: var(--gx-fs-12); margin-top: 4px; }
+.gxp-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; font-size: var(--gx-fs-12); }
+.gx-bad { color: var(--gx-danger); }
+.gxc-empty, .gxc-more { color: var(--gx-text-3); font-size: var(--gx-fs-12); padding: 2px 0; }
+.gxc-q { border-top: 1px solid var(--gx-hairline); margin-top: 8px; padding-top: 8px; font-size: var(--gx-fs-12); color: var(--gx-text-2); word-break: break-word; }
+.gxc-q > div { margin-top: 2px; }
+.gxc-trace { margin-top: 8px; border-top: 1px solid var(--gx-hairline); padding-top: 6px; font-size: var(--gx-fs-12); color: var(--gx-text-2); }
+.gxc-trace summary { cursor: pointer; color: var(--gx-text); font-weight: 600; }
+.gxc-trace ol { margin: 4px 0 0 16px; padding: 0; }
+.gxc-rule { margin-top: 4px; }
+.gxc-at { color: var(--gx-text-3); font-size: 11px; margin-top: 8px; }

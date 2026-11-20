@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Checker</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="ui/tokens.css">
+<link rel="stylesheet" href="hovercard.css">
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body class="gx" data-theme="dark">
+<div class="aurora" aria-hidden="true"></div>
+
+<header class="topbar gx-glass">
+  <div class="brand"><span class="logo" data-i="logo"></span><div><b>Paper Checker</b><small>Gene × Cancer · research verification</small></div></div>
+  <div class="run-pill" id="pill" role="status" aria-live="polite"><span class="dotp"></span><span id="pill-txt">Idle</span></div>
+  <div class="top-actions">
+    <button class="btn ghost" id="b-review" data-i="review">Review</button>
+    <button class="btn ghost" id="b-csv" data-i="download">Export CSV</button>
+    <button class="btn icon" id="b-theme" aria-label="Switch light / dark theme"></button>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar gx-glass" aria-label="Controls">
+    <section class="sb-sec" id="run">
+      <div class="sb-h">Batch</div>
+      <div class="run-btns">
+        <button class="btn primary" id="b-start" data-i="play">Start</button>
+        <button class="btn" id="b-pause" data-i="pause">Pause</button>
+      </div>
+      <div class="prog"><div class="prog-bar"><div id="st-bar"></div></div><span id="st-pct" class="num">0%</span></div>
+      <dl class="stats">
+        <div><dt>Progress</dt><dd id="st-prog" class="num">0 / 0</dd></div>
+        <div><dt>Time left</dt><dd id="st-eta" class="num">—</dd></div>
+        <div><dt>Requests</dt><dd id="st-req" class="num">0</dd></div>
+        <div><dt>Cache hits</dt><dd id="st-cache" class="num">0</dd></div>
+      </dl>
+      <div class="now" id="st-now"></div>
+      <div class="sb-msg" id="st-msg"></div>
+      <button class="btn link" id="b-clearq">Clear queue</button>
+    </section>
+
+    <section class="sb-sec">
+      <div class="sb-h">Filter</div>
+      <div class="search"><span data-i="search"></span><input type="search" id="f-gene" placeholder="Search genes…" aria-label="Search genes"></div>
+      <div class="chips" id="f-chips" role="radiogroup" aria-label="Status filter"></div>
+      <div class="row2">
+        <label class="field"><span>Confidence</span>
+          <select id="f-conf"><option value="">Any</option><option value="H">High</option><option value="M">Medium</option><option value="L">Low</option></select></label>
+        <label class="field"><span>Show</span>
+          <select id="f-extra"><option value="">All cells</option><option value="review">Needs review</option><option value="over">Overridden</option></select></label>
+      </div>
+    </section>
+
+    <details class="sb-sec" id="add">
+      <summary class="sb-h" data-i="plus">Add genes</summary>
+      <textarea id="genes" rows="3" placeholder="IGF2 NPTX2 EIF5AP4 …" aria-label="Gene symbols"></textarea>
+      <div class="cancers-head"><span>Cancers</span><button class="btn link" id="c-all">all 33</button><button class="btn link" id="c-none">none</button></div>
+      <div id="cancers" class="cancers"></div>
+      <label class="chk"><input type="checkbox" id="recheck"> Re-check combinations that already have a result</label>
+      <button class="btn primary wide" id="b-add">Add to queue</button>
+      <div id="add-msg" class="sb-msg"></div>
+    </details>
+
+    <details class="sb-sec" id="settings">
+      <summary class="sb-h" data-i="sliders">Settings</summary>
+      <div class="sub">Sources</div>
+      <label class="radio"><input type="radio" name="src" value="scholar" id="src-scholar"> Google Scholar only <em>(default)</em></label>
+      <label class="radio"><input type="radio" name="src" value="verify" id="src-verify"> Scholar + verify with PubMed / journal pages</label>
+      <div class="verify-opts" id="verify-opts">
+        <label class="chk"><input type="checkbox" id="v-cc"> PubMed cross-check (catches papers Scholar missed)</label>
+        <label class="chk"><input type="checkbox" id="v-ccf"> Cross-check first (skip Scholar when already verified)</label>
+        <label class="chk"><input type="checkbox" id="v-jp"> Read journal pages (meta tags, robots.txt respected)</label>
+        <label class="field"><span>NCBI API key (optional)</span><input type="text" id="v-key" autocomplete="off"></label>
+        <label class="field"><span>Contact e-mail for NCBI (optional)</span><input type="text" id="v-email" autocomplete="off"></label>
+      </div>
+      <div class="sub">Search</div>
+      <div class="row3">
+        <label class="field"><span>Delay min (s)</span><input type="number" id="s-dmin" min="1"></label>
+        <label class="field"><span>Delay max (s)</span><input type="number" id="s-dmax" min="1"></label>
+        <label class="field"><span>Results / query</span><input type="number" id="s-topn" min="1" max="20"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="s-pre"> Gene-level check first</label>
+      <label class="chk"><input type="checkbox" id="s-name"> Search full gene name (HGNC file)</label>
+      <label class="chk"><input type="checkbox" id="s-alias"> Search aliases (HGNC file)</label>
+      <label class="chk"><input type="checkbox" id="s-simple"> Simple mode: “gene not visible in snippet” counts as No research</label>
+      <div class="sub">Gene names (HGNC)</div>
+      <div id="hgnc-st" class="hint">Not loaded — only gene symbols are searched.</div>
+      <input type="file" id="hgnc-file" accept=".txt,.tsv,text/plain">
+      <div class="hint">genenames.org → Downloads → “Complete HGNC approved dataset” (TSV). Name list only, never a research source.</div>
+      <button class="btn wide" id="b-reclass" data-i="refresh">Re-classify from cache</button>
+      <div class="hint">After editing <code>lib/rules.js</code>: recomputes every label from saved data, with zero new requests.</div>
+    </details>
+
+    <section class="sb-sec legend" aria-label="Legend">
+      <div class="sb-h">Legend</div>
+      <div class="lg" id="legend"></div>
+    </section>
+  </aside>
+
+  <main>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <section class="mx-panel gx-glass" aria-label="Results matrix">
+      <div class="mx-bar">
+        <div><b>Results</b> <span class="muted" id="mx-sub"></span></div>
+        <div class="muted" id="mx-hint">Hover a cell for evidence · click to pin · Enter for details</div>
+      </div>
+      <div class="mx-scroll" id="mx" role="grid" aria-label="Genes by cancers" tabindex="0"></div>
+    </section>
+  </main>
+</div>
+
+<aside id="drawer" class="drawer gx-glass" hidden aria-label="Details">
+  <div class="drawer-h"><b>Details</b><button class="btn icon" id="d-close" aria-label="Close" data-i="x"></button></div>
+  <div id="d-body"></div>
+  <div class="override">
+    <div class="sub">Your decision</div>
+    <select id="d-cls" aria-label="Override classification">
+      <option value="">Automatic result</option>
+      <option value="RESEARCH_FOUND">Research found</option>
+      <option value="MENTION_ONLY">Mention only</option>
+      <option value="NO_RELEVANT">No relevant research</option>
+      <option value="UNCLEAR">Unclear</option>
+    </select>
+    <input type="text" id="d-note" placeholder="Note (why?)" aria-label="Note">
+    <div class="run-btns"><button class="btn" id="d-approve">Approve automatic</button><button class="btn primary" id="d-save">Save decision</button></div>
+  </div>
+</aside>
+
+<div id="review" class="modal" hidden role="dialog" aria-label="Review">
+  <div class="modal-box gx-glass">
+    <div class="modal-h">
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab on" data-t="needs">Needs review</button>
+        <button role="tab" class="tab" data-t="spot">Spot-check sample</button>
+      </div>
+      <div class="top-actions"><button class="btn" id="r-resample" data-i="shuffle">New sample</button><button class="btn" id="r-csv" data-i="download">CSV</button><button class="btn icon" id="r-close" aria-label="Close" data-i="x"></button></div>
+    </div>
+    <div class="hint" id="r-hint"></div>
+    <div class="r-table-wrap"><table class="r-table" id="r-table"></table></div>
+  </div>
+</div>
+
+<script src="ui/icons.js"></script>
+<script src="lib/rules.js"></script>
+<script src="lib/cancers.js"></script>
+<script src="lib/classify.js"></script>
+<script src="lib/ncbi.js"></script>
+<script src="lib/journal.js"></script>
+<script src="lib/paper.js"></script>
+<script src="lib/engine.js"></script>
+<script src="hovercard.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>
