@@ -154,18 +154,20 @@
         await backend.del('projects', id);
       } else await updateProject(id, { deleted: iso() });
     }
-    async function overview() {
+    // augment(project, genes) -> genes: lets the page merge results checked elsewhere (the Research section)
+    async function overview(augment) {
       const out = [];
       for (const p of await listProjects({ includeArchived: true })) {
-        const genes = await listGenes(p.id);
+        let genes = await listGenes(p.id);
+        if (augment) genes = await augment(p, genes);
         const c = { RESEARCH_FOUND: 0, MENTION_ONLY: 0, NO_RELEVANT: 0, UNCLEAR: 0 };
         let screened = 0, flagged = 0, included = 0, inclScreened = 0, last = null;
         genes.forEach(g => { const e = effective(g); if (e) { c[e]++; screened++; } if (g.lowPriority) flagged++; if (g.include) { included++; if (e) inclScreened++; }
                              if (g.latest && (!last || g.latest.at > last)) last = g.latest.at; });
         // progress counts only genes selected for screening (flagged genes skipped by default are not "missing")
         const status = !genes.length ? 'empty' : inclScreened >= included ? 'completed' : screened ? 'incomplete' : 'not started';
-        const progress = included ? Math.round(inclScreened / included * 100) : 0;
-        out.push({ id: p.id, cancer: p.cancer, cancerName: p.cancerName, name: p.name, archived: p.archived, genes: genes.length, included, screened, flagged, counts: c, lastAnalysis: last, status, progress });
+        const progress = included ? Math.round(inclScreened / included * 1000) / 10 : 0;   // one decimal: 12 of 3789 = 0.3 %
+        out.push({ id: p.id, cancer: p.cancer, cancerName: p.cancerName, name: p.name, archived: p.archived, genes: genes.length, included, inclScreened, screened, flagged, counts: c, lastAnalysis: last, status, progress });
       }
       return out;
     }

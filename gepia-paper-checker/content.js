@@ -40,7 +40,8 @@
   let mode = 'pancancer';                                   // same default as lib/rules.js; follows Dashboard → Settings
   const gepiaDataset = () => (document.getElementById('degenes_select') || {}).value || '';
   // the column a gene is checked in: PAN (pan-cancer mode) or the cancer chosen on GEPIA
-  const dataset = () => mode === 'pancancer' ? 'PAN' : gepiaDataset();
+  // NOTE 9: genes from a cancer list are always checked for THAT cancer (e.g. KICH), never only "pan-cancer"
+  const dataset = () => gepiaDataset();
   const quote = s => '"' + String(s).replace(/"/g, '') + '"';
   const manualQuery = g => {
     const c = CANCERS[dataset()];

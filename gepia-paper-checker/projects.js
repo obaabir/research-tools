@@ -2,7 +2,7 @@
 // global candidate ranking (two axes), gene quick search (gene card + GEPIA2 expression), final report.
 // Literature evidence and expression data are kept separate; nothing here deletes evidence automatically.
 (() => {
-  const RT = GPC_RUNTIME, X = GPC_EXPR, G = GPC_GENES, STO = GPC_STORE, PR = GPC_PROJRUN, PRI = GPC_PRIORITY, EXB = GPC_EXPORT, UI = GPC_UI, I = GX_ICON, CN = GPC_CANCERS;
+  const RT = GPC_RUNTIME, G = GPC_GENES, STO = GPC_STORE, PR = GPC_PROJRUN, PRI = GPC_PRIORITY, EXB = GPC_EXPORT, UI = GPC_UI, I = GX_ICON, CN = GPC_CANCERS;
   const { get, set, del } = RT;
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -52,13 +52,24 @@
     $('p-filter').querySelectorAll('button').forEach(b => b.onclick = () => { st.pfilter = b.dataset.k; renderPF(); renderPList(); if (st.view === 'overview') render(); });
   }
   const pfMatch = o => st.pfilter === 'all' ? !o.archived : st.pfilter === 'archived' ? o.archived : !o.archived && o.status === st.pfilter;
-  async function refreshOverview() { st.overview = await store.overview(); }
+  // NOTE 3: genes checked in the Research section (stored as res:GENE|CANCER) count for that cancer's project
+  async function withResearch(p, genes) {
+    const keys = genes.map(g => 'res:' + g.symbol + '|' + p.cancer);
+    const d = await get(keys);
+    return genes.map(g => {
+      const r = d['res:' + g.symbol + '|' + p.cancer];
+      if (!r || r.stale || (g.latest && g.latest.at >= r.checkedAt)) return g;
+      return { ...g, latest: { cls: r.cls, confidence: r.confidence || null, at: r.checkedAt, source: 'research' }, override: r.override ? { cls: r.override.cls, note: r.override.note || '' } : g.override, research: r };
+    });
+  }
+  const projectGenes = async p => withResearch(p, await store.listGenes(p.id));
+  async function refreshOverview() { st.overview = await store.overview(withResearch); }
   function renderPList() {
     const list = st.overview.filter(pfMatch);
     $('plist').innerHTML = list.length ? list.map(o => {
       const done = o.progress;
       return `<div class="li ${o.id === st.pid ? 'on' : ''}" data-id="${o.id}"><button class="li-main"><b>${esc(o.cancer)} <span class="muted">· ${esc(o.cancerName)}</span></b>
-        <small>${o.genes} genes · ${done}% of ${o.included} screened · ${o.counts.NO_RELEVANT} none · ${o.counts.MENTION_ONLY} mention${o.archived ? ' · archived' : ''}</small>
+        <small>${o.genes} genes · ${done}% screened (${o.inclScreened} of ${o.included} not-flagged) · ${o.counts.RESEARCH_FOUND} found · ${o.counts.NO_RELEVANT} none · ${o.counts.MENTION_ONLY} mention${o.archived ? ' · archived' : ''}</small>
         <span class="mini-prog"><i style="width:${done}%"></i></span></button></div>`;
     }).join('') : `<div class="hint">${st.overview.length ? 'No project in this filter.' : 'No cancer project yet. Press <b>New</b>, or use “📁 Send full list to Projects” on the GEPIA2 Differential Genes page.'}</div>`;
     $('p-notice').textContent = st.overview.filter(o => !o.archived).length > 12 ? `You have ${st.overview.filter(o => !o.archived).length} active projects — consider archiving finished ones (nothing is deleted automatically).` : '';
@@ -114,7 +125,7 @@
   async function render() {
     $('tools').innerHTML = ''; $('tools').hidden = true;
     const v = $('view');
-    try { await ({ overview: vOverview, project: vProject, saved: vSaved, ranking: vRanking, gene: vGene, report: vReport })[st.view](v); }
+    try { await ({ overview: vOverview, project: vProject, saved: vSaved, ranking: vRanking, report: vReport })[st.view](v); }
     catch (e) { v.innerHTML = `<div class="mx-empty"><div><b>Something went wrong</b>${esc(e.message)}</div></div>`; console.error(e); }
   }
   const empty = (t, s) => `<div class="mx-empty"><div><div class="ic">${I('grid', 22)}</div><b>${t}</b>${s}</div></div>`;
@@ -128,7 +139,7 @@
     v.innerHTML = `<div class="r-table-wrap"><table class="r-table"><thead><tr><th>Cancer</th><th>Genes</th><th class="gx-st-R" title="Research found">${I('found', 13)} Found</th><th class="gx-st-M" title="Mention only">${I('mention', 13)} Mention</th><th class="gx-st-N" title="No relevant research found">${I('none', 13)} None</th><th class="gx-st-U" title="Unclear — needs review">${I('unclear', 13)} Unclear</th><th>Flagged</th><th>Progress</th><th>Last analysis</th><th>Status</th></tr></thead><tbody>
       ${list.map(o => { const pct = o.progress; return `<tr class="lnk" data-id="${o.id}"><td><b class="gx-mono">${o.cancer}</b> <span class="muted">${esc(o.cancerName)}</span></td><td class="num">${o.genes}</td>
         <td class="num">${o.counts.RESEARCH_FOUND}</td><td class="num">${o.counts.MENTION_ONLY}</td><td class="num">${o.counts.NO_RELEVANT}</td><td class="num">${o.counts.UNCLEAR}</td><td class="num" title="flagged low priority; skipped unless included">${o.flagged}</td>
-        <td><span class="mini-prog wide"><i style="width:${pct}%"></i></span> <span class="num">${pct}%</span></td><td>${fmtD(o.lastAnalysis)}</td><td>${o.archived ? 'archived' : o.status}</td></tr>`; }).join('')}
+        <td><span class="mini-prog wide"><i style="width:${pct}%"></i></span> <span class="num">${pct}%</span> <small class="muted">(${o.inclScreened} of ${o.included} not-flagged)</small></td><td>${fmtD(o.lastAnalysis)}</td><td>${o.archived ? 'archived' : ({ incomplete: 'in progress' })[o.status] || o.status}</td></tr>`; }).join('')}
     </tbody></table></div>`;
     v.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => openProject(tr.dataset.id));
   }
@@ -138,7 +149,7 @@
     if (!st.pid) { $('v-title').textContent = 'Cancer dashboard'; $('v-sub').textContent = ''; v.innerHTML = empty('No project open', 'Pick a cancer on the left, or create one with <b>New</b>.'); return; }
     const p = await store.getProject(st.pid);
     if (!p || p.deleted) { st.pid = null; return vProject(v); }
-    const genes = await store.listGenes(p.id);
+    const genes = await projectGenes(p);
     const last = p.imports[p.imports.length - 1];
     $('v-title').textContent = `${p.cancer} — ${p.cancerName}`;
     $('v-sub').innerHTML = `${p.params.method} · |log2FC| ≥ ${p.params.fcCutoff} · q ≤ ${p.params.qCutoff}` + (last ? ` · import v${last.version} ${fmtD(last.at)}: ${last.rows} genes${last.declaredTotal != null ? (last.complete ? ' (matches GEPIA2 total ✓)' : ` <b class="gx-bad">(GEPIA2 shows ${last.declaredTotal}!)</b>`) : ' (total not checked)'}` : ' · no genes imported yet');
@@ -164,9 +175,10 @@
     };
     if (!genes.length) { v.innerHTML = empty('No genes yet', 'Press <b>Import gene list</b>, or use “📁 Send full list to Projects” on the GEPIA2 Differential Genes page.'); return; }
     const c = { RESEARCH_FOUND: 0, MENTION_ONLY: 0, NO_RELEVANT: 0, UNCLEAR: 0 }; let fl = 0, scr = 0;
-    genes.forEach(g => { const e = store.effective(g); if (e) { c[e]++; scr++; } if (g.lowPriority) fl++; });
+    let inclN = 0, inclScr = 0;
+    genes.forEach(g => { const e = store.effective(g); if (e) { c[e]++; scr++; } if (g.lowPriority) fl++; if (g.include) { inclN++; if (e) inclScr++; } });
     v.innerHTML = `<div class="kpis">
-        <div><b class="num">${genes.length}</b><span>genes</span></div><div><b class="num">${scr}</b><span>screened</span></div>
+        <div><b class="num">${genes.length}</b><span>genes</span></div><div><b class="num">${scr}</b><span>screened · ${inclN ? Math.round(inclScr / inclN * 1000) / 10 : 0}% (${inclScr} of ${inclN} not-flagged)</span></div>
         <div class="gx-st-N"><b class="num">${c.NO_RELEVANT}</b><span>${I('none', 13)} no relevant research</span></div><div class="gx-st-M"><b class="num">${c.MENTION_ONLY}</b><span>${I('mention', 13)} mention only</span></div>
         <div class="gx-st-U"><b class="num">${c.UNCLEAR}</b><span>${I('unclear', 13)} unclear</span></div><div class="gx-st-R"><b class="num">${c.RESEARCH_FOUND}</b><span>${I('found', 13)} research found</span></div>
         <div><b class="num">${fl}</b><span>flagged low priority</span></div></div>
@@ -193,7 +205,7 @@
     const hist = await store.screensOf(p.id, g.key);
     const last = hist[hist.length - 1];
     $('d-title').textContent = `${g.symbol} × ${p.cancer}`;
-    const res = last ? { gene: g.symbol, cancer: p.cancer, cls: last.cls, confidence: last.confidence, rule: last.rule, reason: last.reason, counts: last.counts, trace: last.trace, papers: last.papers, queries: last.queries, checkedAt: last.at, mode: last.mode, override: g.override } : null;
+    const res = g.latest && g.latest.source === 'research' ? g.research : last ? { gene: g.symbol, cancer: p.cancer, cls: last.cls, confidence: last.confidence, rule: last.rule, reason: last.reason, counts: last.counts, trace: last.trace, papers: last.papers, queries: last.queries, checkedAt: last.at, mode: last.mode, override: g.override } : null;
     $('d-body').innerHTML = `
       <div class="sub">Expression (GEPIA2 import v${g.version})</div>
       <div class="kv"><span>Median tumor / normal</span><b class="num">${g.tm ?? '—'} / ${g.nm ?? '—'} TPM</b><span>log2FC</span><b class="num">${fmtFc(g.fc)}</b><span>adj p</span><b class="num">${fmtQ(g.q)}</b><span>raw p</span><b>${g.p == null ? 'not provided by GEPIA2' : fmtQ(g.p)}</b>
@@ -231,7 +243,7 @@
 
   // ---- export ----
   async function packProject(pid) {
-    const project = await store.getProject(pid), genes = await store.listGenes(pid), screens = {};
+    const project = await store.getProject(pid), genes = await projectGenes(project), screens = {};
     for (const g of genes) screens[g.key] = await store.screensOf(pid, g.key);
     return { project, genes, screens, changes: await store.changesOf(pid) };
   }
@@ -253,59 +265,76 @@
 
   // ---- saved results: every gene checked in the Research section, per cancer, in list order (kept after Clear) ----
   const savedSel = new Set();
-  let savedCancer = '';
+  let savedCancer = '', savedScope = 'all', savedFresh = true;
+  // a saved row's status for a cancer project = the result checked FOR THAT CANCER (NOTE 9); a pan-cancer result is only an extra
+  async function savedRowsFor(cancer) {
+    const m = ((await get('savedResults')).savedResults || {})[cancer] || {};
+    const ents = Object.entries(m).map(([g, x]) => ({ g, s: x.s }));
+    const d = await get(ents.flatMap(e => ['res:' + e.g + '|' + cancer, 'res:' + e.g + '|PAN']));
+    const ok = r => r && !r.stale ? r : null;
+    return ents.map(e => ({ ...e, res: ok(d['res:' + e.g + '|' + cancer]), pan: ok(d['res:' + e.g + '|PAN']) }))
+      .filter(e => e.res || e.pan).sort((a, b) => a.s - b.s);
+  }
   async function vSaved(v) {
     $('v-title').textContent = 'Saved results'; $('v-sub').textContent = 'genes you checked in Research, kept per cancer';
-    const saved = (await get('savedResults')).savedResults || {};
-    const cancers = Object.keys(saved).filter(c => Object.keys(saved[c]).length).sort();
-    if (!cancers.includes(savedCancer)) { savedCancer = cancers[0] || ''; savedSel.clear(); }
+    // NOTE 2: the cancers come from your real (active) projects, not from where genes were sent
+    const cancers = [...new Set((await store.listProjects()).map(p => p.cancer))].sort();
+    if (!cancers.includes(savedCancer)) { savedCancer = cancers[0] || ''; savedSel.clear(); savedFresh = true; }
     const t = $('tools'); t.hidden = false;
     t.innerHTML = `<label class="field inl"><span>Cancer</span><select id="sv-c">${cancers.map(c => `<option ${c === savedCancer ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
       <span class="grow"></span>
-      <label class="field inl"><span>Excel</span><select id="sv-scope"><option value="all">All (with and without research)</option><option value="with">Only genes with research</option><option value="without">Only genes without research</option></select></label>
+      <label class="field inl"><span>Excel</span><select id="sv-scope">${[['all', 'All (with and without research)'], ['with', 'Only genes with research'], ['without', 'Only genes without research']].map(([k, l]) => `<option value="${k}" ${k === savedScope ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <button class="btn primary" id="sv-xl" data-i="download">Download selected</button>`;
-    if (!savedCancer) { v.innerHTML = empty('No saved results yet', 'Genes you check in the Research section appear here automatically, per cancer.'); return; }
-    $('sv-c').onchange = e => { savedCancer = e.target.value; savedSel.clear(); render(); };
-    const m = saved[savedCancer];
-    const entries = Object.entries(m).map(([g, x]) => ({ g, s: x.s, code: x.code, k: 'res:' + g + '|' + x.code }));
-    const d = await get(entries.map(e => e.k));
-    const rows = entries.filter(e => d[e.k] && !d[e.k].stale).map(e => ({ ...e, res: d[e.k] })).sort((a, b) => a.s - b.s);   // only genes that were checked
-    if (!rows.length) { v.innerHTML = empty('Nothing checked yet for ' + savedCancer, 'Results appear here as soon as the Research section has checked them.'); return; }
+    if (!savedCancer) { v.innerHTML = empty('No cancer project yet', 'Create a project first; genes you check in Research for that cancer appear here.'); return; }
+    $('sv-c').onchange = e => { savedCancer = e.target.value; savedSel.clear(); savedFresh = true; render(); };
+    const all = await savedRowsFor(savedCancer);
+    const rows = all.filter(r => r.res);                       // checked for this cancer -> selectable / exportable
+    if (!all.length) { v.innerHTML = empty('Nothing checked yet for ' + savedCancer, 'Results appear here as soon as the Research section has checked genes of the ' + savedCancer + ' list.'); return; }
     [...savedSel].forEach(g => { if (!rows.some(r => r.g === g)) savedSel.delete(g); });
+    // NOTE 1: choosing an Excel option ticks the matching rows (UNCLEAR / mention / none = without research)
+    const applyScope = () => { savedSel.clear(); rows.forEach(r => { if (GPC_BATCH.inScope(r.res, savedScope)) savedSel.add(r.g); }); };
+    if (savedFresh) { applyScope(); savedFresh = false; }
     const lab = r => GPC_BATCH.effective(r.res);
-    v.innerHTML = `<div class="r-table-wrap"><table class="r-table"><thead><tr><th><input type="checkbox" id="sv-all" aria-label="Select all"></th><th>#</th><th>Gene</th><th>Searched as</th><th>Literature</th><th>Checked</th></tr></thead><tbody>
-      ${rows.map(r => `<tr data-g="${esc(r.g)}"><td><input type="checkbox" data-sel ${savedSel.has(r.g) ? 'checked' : ''} aria-label="Select ${esc(r.g)}"></td><td class="num">${r.s}</td><td class="g"><b>${esc(r.g)}</b></td><td>${r.code === 'PAN' ? 'pan-cancer' : esc(r.code)}</td>
-        <td><button class="cellbtn" data-ev>${badge(lab(r))}${r.res.override ? ' ✎' : ''}</button>${lab(r) === 'UNCLEAR' ? ' <span class="muted">(counted as without research)</span>' : ''}</td><td>${fmtD(r.res.checkedAt)}</td></tr>`).join('')}
+    const panChip = r => r.pan ? ` <span class="gx-chip" title="Pan-cancer search result — extra information only, not proof for ${savedCancer}">pan-cancer: ${esc(SHORT[GPC_BATCH.effective(r.pan)] || '')} (extra)</span>` : '';
+    v.innerHTML = `<div class="r-table-wrap"><table class="r-table"><thead><tr><th><input type="checkbox" id="sv-all" aria-label="Select all"></th><th>#</th><th>Gene</th><th>Searched as</th><th>Literature (${savedCancer})</th><th>Checked</th></tr></thead><tbody>
+      ${all.map(r => `<tr data-g="${esc(r.g)}"><td><input type="checkbox" data-sel ${savedSel.has(r.g) ? 'checked' : ''} ${r.res ? '' : 'disabled title="Not checked for ' + savedCancer + ' yet"'} aria-label="Select ${esc(r.g)}"></td><td class="num">${r.s}</td><td class="g"><b>${esc(r.g)}</b></td><td>${r.res ? esc(savedCancer) : 'pan-cancer only'}</td>
+        <td>${r.res ? `<button class="cellbtn" data-ev>${badge(lab(r))}${r.res.override ? ' ✎' : ''}</button>${lab(r) === 'UNCLEAR' ? ' <span class="muted">(counted as without research)</span>' : ''}` : `<span class="gx-badge">Not checked for ${savedCancer}</span>`}${panChip(r)}</td><td>${fmtD((r.res || r.pan).checkedAt)}</td></tr>`).join('')}
     </tbody></table></div>`;
-    const syncAll = () => { const a = $('sv-all'); a.checked = rows.every(r => savedSel.has(r.g)); a.indeterminate = !a.checked && savedSel.size > 0; $('sv-xl').textContent = `Download selected (${savedSel.size})`; };
+    const syncAll = () => { const a = $('sv-all'); a.checked = rows.length > 0 && rows.every(r => savedSel.has(r.g)); a.indeterminate = !a.checked && savedSel.size > 0; $('sv-xl').textContent = `Download selected (${savedSel.size})`; };
+    const syncBoxes = () => v.querySelectorAll('[data-sel]').forEach(cb => { cb.checked = savedSel.has(cb.closest('tr').dataset.g); });
+    $('sv-scope').onchange = e => { savedScope = e.target.value; applyScope(); syncBoxes(); syncAll(); };
     v.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => { const g = cb.closest('tr').dataset.g; cb.checked ? savedSel.add(g) : savedSel.delete(g); syncAll(); });
-    $('sv-all').onchange = e => { rows.forEach(r => e.target.checked ? savedSel.add(r.g) : savedSel.delete(r.g)); v.querySelectorAll('[data-sel]').forEach(cb => { cb.checked = e.target.checked; }); syncAll(); };
+    $('sv-all').onchange = e => { rows.forEach(r => e.target.checked ? savedSel.add(r.g) : savedSel.delete(r.g)); syncBoxes(); syncAll(); };
     v.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => {
       const r = rows.find(x => x.g === b.closest('tr').dataset.g);
-      $('d-title').textContent = `${r.g} × ${r.code === 'PAN' ? 'pan-cancer' : r.code}`;
+      $('d-title').textContent = `${r.g} × ${savedCancer}`;
       $('d-body').innerHTML = `<div class="gx-card-inline">${UI.resultHTML(r.res, { full: true, max: 5 })}</div>`; $('drawer').hidden = false;
     });
+    // downloads exactly the ticked rows
     $('sv-xl').onclick = () => {
-      const scope = $('sv-scope').value, picked = rows.filter(r => savedSel.has(r.g));
+      const picked = rows.filter(r => savedSel.has(r.g));
       if (!picked.length) { banner('Select at least one gene (or use the select-all box).', 'err'); return; }
-      const items = picked.filter(r => GPC_BATCH.inScope(r.res, scope)).map(r => ({ s: r.s, res: r.res }));
-      if (!items.length) { banner(`None of the ${picked.length} selected genes is in “${$('sv-scope').selectedOptions[0].text}”.`, 'err'); return; }
+      const items = picked.map(r => ({ s: r.s, res: r.res }));
       const xrows = GPC_BATCH.excelRows(items);
       const bytes = GPC_XLSX.buildXlsx([{ name: savedCancer + ' results', rows: xrows, widths: GPC_BATCH.W }]);
       const back = GPC_XLSX.readXlsxRows(bytes)[savedCancer + ' results'];
       if (!back || back.length !== xrows.length) { banner('Excel check failed — nothing was saved.', 'err'); return; }
-      download(`${savedCancer}_${{ all: 'all', with: 'with_research', without: 'without_research' }[scope]}_${today()}.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      banner(`Excel saved: ${items.length} of ${picked.length} selected genes (${$('sv-scope').selectedOptions[0].text}).`);
+      download(`${savedCancer}_${{ all: 'all', with: 'with_research', without: 'without_research' }[savedScope]}_${today()}.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      banner(`Excel saved: ${items.length} ticked genes.`);
     };
     syncAll();
   }
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area !== 'local' || !Object.keys(ch).some(k => k.startsWith('idx:'))) return;
+    clearTimeout(window.__rsT); window.__rsT = setTimeout(async () => { await refreshOverview(); renderPList(); if (st.view === 'overview' || st.view === 'project') render(); }, 800);
+  });
   chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && st.view === 'saved' && (ch.savedResults || Object.keys(ch).some(k => k.startsWith('idx:')))) { clearTimeout(window.__svT); window.__svT = setTimeout(render, 800); } });
 
   // ---- global ranking ----
   async function rankingData() {
     const ps = (await store.listProjects()).filter(p => !p.archived);
     const out = [];
-    for (const p of ps) out.push({ cancer: p.cancer, pid: p.id, genes: (await store.listGenes(p.id)).map(g => ({ ...g, cls: store.effective(g) })) });
+    for (const p of ps) out.push({ cancer: p.cancer, pid: p.id, genes: (await projectGenes(p)).map(g => ({ ...g, cls: store.effective(g) })) });
     return out;
   }
   async function vRanking(v) {
@@ -353,66 +382,6 @@
     await set({ priorityCfg: prioCfg }); render();
   }
 
-  // ---- gene quick search ----
-  let geneQ = '';
-  async function vGene(v) {
-    $('v-title').textContent = 'Gene quick search'; $('v-sub').textContent = 'gene card · expression across cancers · literature status in your projects';
-    const t = $('tools'); t.hidden = false;
-    t.innerHTML = `<div class="search wide"><span>${I('search', 15)}</span><input type="search" id="q-g" placeholder="Gene symbol or Ensembl ID (e.g. NPTX2, ENSG00000106236)" value="${esc(geneQ)}"></div><button class="btn primary" id="q-go">Search</button>`;
-    $('q-g').onkeydown = e => { if (e.key === 'Enter') { geneQ = e.target.value.trim(); render(); } };
-    $('q-go').onclick = () => { geneQ = $('q-g').value.trim(); render(); };
-    if (!geneQ) { v.innerHTML = empty('Search a gene', 'Type a symbol or an Ensembl gene ID and press Enter.'); return; }
-    v.innerHTML = '<div class="skel"></div><div class="skel"></div>';
-    // 1) your projects
-    const hits = [];
-    for (const p of await store.listProjects({ includeArchived: true })) for (const g of await store.listGenes(p.id))
-      if (g.symbol.toUpperCase() === geneQ.toUpperCase() || (g.geneId || '').split('.')[0].toUpperCase() === geneQ.toUpperCase()) hits.push({ p, g });
-    const sym = hits.length ? hits[0].g.symbol : geneQ;
-    // 2) GEPIA2 gene info + expression (cached; same endpoints as the Expression tab)
-    let info = null, cells = null, note = '';
-    try {
-      const fe = X.createFetcher({ http: async u => { const r = await fetch(u, { credentials: 'omit' }); return { status: r.status, text: await r.text() }; }, sleep: ms => new Promise(r => setTimeout(r, ms)), rand: Math.random, now: Date.now,
-        cacheGet: async k => (await get(k))[k], cacheSet: (k, val) => set({ [k]: val }) }, { retries: 1 });
-      try { info = await fe.info(sym); } catch (e) { info = null; }     // description is optional; expression may still be cached
-      const symbol = info && info.symbol ? info.symbol : sym;
-      const bar = await fe.bar(symbol);
-      const tables = {}; for (const c of X.COMPARABLE) { const k = `ex:de:ANOVA:${c}`; const d = (await get(k))[k]; tables[c] = d ? d.rows : undefined; }
-      // no downloaded GEPIA2 table for a cancer -> medians only and "?" (no call), never "not significant"
-      cells = {}; X.COMPARABLE.forEach(c => { const raw = X.rawCell(symbol, c, tables[c] === undefined ? null : tables[c], bar); if (raw) cells[c] = raw; });
-      const missing = X.COMPARABLE.filter(c => tables[c] === undefined);
-      if (missing.length) note = `No GEPIA2 significance table for ${missing.length === X.COMPARABLE.length ? 'any cancer yet' : missing.join(', ')} — shown as “?” with medians only. Tables are downloaded by the Expression tab (GEPIA2 has not returned CHOL, PCPG and SARC tables so far).`;
-    } catch (e) { note = 'GEPIA2 could not be reached (' + esc(e.message) + '). Expression is not shown — this is a network problem, not missing data.'; }
-    const bt = hgnc && hgnc.map[sym] ? G.biotypeOf(sym, hgnc.map[sym]) : G.biotypeOf(sym, null);
-    const hasCells = cells && Object.keys(cells).length;
-    v.innerHTML = `<div class="genecard">
-        <div class="gc-h"><b class="gx-mono">${esc(info && info.symbol || sym)}</b> <span class="muted">${esc(info && info.ensembl || (hits[0] && hits[0].g.geneId) || '')}</span></div>
-        <div class="gc-d">${esc(info && info.name || (hgnc && hgnc.map[sym] ? hgnc.map[sym].n : '') || 'No description available')}</div>
-        <div class="kv"><span>Aliases</span><b>${esc(info && info.alias || (hgnc && hgnc.map[sym] ? (hgnc.map[sym].a || []).join(', ') : '') || '—')}</b><span>Biotype</span><b>${esc(bt.biotype)} <small class="muted">(${esc(bt.source)})</small></b></div>
-        <div class="extlinks">${extLinks(info && info.symbol || sym, info && info.ensembl)}</div></div>
-      <h3>In your cancer projects</h3>
-      ${hits.length ? `<div class="r-table-wrap"><table class="r-table"><thead><tr><th>Cancer</th><th>log2FC</th><th>adj p</th><th>Tumor / normal TPM</th><th>Literature</th><th>Flags</th></tr></thead><tbody>${hits.map(({ p, g }) => `<tr class="lnk" data-p="${p.id}" data-k="${esc(g.key)}"><td class="g">${p.cancer}</td><td class="num">${fmtFc(g.fc)}</td><td class="num">${fmtQ(g.q)}</td><td class="num">${g.tm} / ${g.nm}</td><td>${badge(store.effective(g))}</td><td>${(g.flags || []).map(f => `<span class="gx-chip warn" title="${esc(f.reason)}">${f.code}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Not in any of your project gene lists.</p>'}
-      <h3>Tumor vs normal across cancers (GEPIA2)</h3>
-      ${note ? `<div class="banner inline">${I('info', 15)}<div>${note}</div></div>` : ''}
-      ${hasCells ? `<div class="chart-wrap">${barSvg(cells)}</div><p class="hint">Medians from GEPIA2; ▲/▼ = significant at |log2FC| ≥ 1 and q ≤ 0.01 (GEPIA2 ANOVA). Box/dot plots need sample-level data, which GEPIA2's endpoints do not provide — not shown rather than invented.</p>
-        <div class="r-table-wrap"><table class="r-table"><thead><tr><th>Cancer</th><th>Tumor TPM</th><th>Normal TPM</th><th>log2FC</th><th>adj p</th><th>Call</th><th>n tumor / normal</th><th>Normals</th></tr></thead><tbody>
-        ${X.CODES.map(c => { const raw = cells[c], s = X.status(raw, c, X.DEFAULTS), inf = X.cancerInfo(c); return `<tr><td class="g">${c}</td><td class="num">${raw ? raw[0] : '—'}</td><td class="num">${raw ? raw[1] : '—'}</td><td class="num">${raw ? fmtFc(raw[2]) : '—'}</td><td class="num">${raw ? fmtQ(raw[3]) : '—'}</td><td>${{ U: '▲ higher in tumor', D: '▼ lower in tumor', N: 'n.s.', X: '× no normals', '?': '? no GEPIA2 call' }[s]}</td><td class="num">${inf.nTumor} / ${inf.nNormal}</td><td>${inf.source}</td></tr>`; }).join('')}</tbody></table></div>` : (note ? '' : '<p class="muted">No expression data for this symbol in GEPIA2.</p>')}`;
-    v.querySelectorAll('tr[data-p]').forEach(tr => tr.onclick = async () => { const p = await store.getProject(tr.dataset.p); openGene(p, await store.getGene(p.id, tr.dataset.k)); });
-  }
-  function barSvg(cells) {
-    const dark = document.body.dataset.theme === 'dark';
-    const P = dark ? { up: '#e66767', down: '#3987e5', n: '#7D859B', t: '#E8EBF4', m: '#7D859B', g: 'rgba(255,255,255,.08)' } : { up: '#e34948', down: '#2a78d6', n: '#8B95A7', t: '#141826', m: '#6B7389', g: 'rgba(20,24,38,.10)' };
-    const codes = X.COMPARABLE, val = x => Math.log2(x + 1);
-    const max = Math.max(1, ...codes.map(c => cells[c] ? Math.max(val(cells[c][0]), val(cells[c][1])) : 0));
-    const BW = 28, L = 46, T = 10, PH = 200, w = L + codes.length * BW + 10, h = T + PH + 60;
-    let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Segoe UI, system-ui, sans-serif" role="img" aria-label="Median expression, tumor vs normal, log2(TPM+1)">`;
-    for (let k = 0; k <= 4; k++) { const y = T + PH - PH * k / 4; s += `<line x1="${L}" x2="${w - 6}" y1="${y}" y2="${y}" stroke="${P.g}"/><text x="${L - 6}" y="${y + 3.5}" text-anchor="end" font-size="10" fill="${P.m}">${(max * k / 4).toFixed(1)}</text>`; }
-    codes.forEach((c, i) => { const raw = cells[c], x = L + i * BW, sgn = X.status(raw, c, X.DEFAULTS);
-      if (raw) [[raw[0], P.up, 3], [raw[1], P.n, 14]].forEach(([vv, col, dx]) => { const bh = Math.max(vv > 0 ? 1 : 0, PH * val(vv) / max); s += `<rect x="${x + dx}" y="${T + PH - bh}" width="10" height="${bh}" rx="${Math.min(3, bh / 2)}" fill="${col}"><title>${c} ${col === P.up ? 'tumor' : 'normal'} ${vv} TPM</title></rect>`; });
-      const lx = x + BW / 2, ly = T + PH + 12, lc = sgn === 'U' ? P.up : sgn === 'D' ? P.down : P.m;
-      s += `<text x="${lx}" y="${ly}" transform="rotate(-55 ${lx} ${ly})" text-anchor="end" font-size="10" font-family="Consolas, monospace" fill="${lc}" font-weight="${sgn === 'U' || sgn === 'D' ? 700 : 400}">${sgn === 'U' ? '▲' : sgn === 'D' ? '▼' : ''}${c}</text>`; });
-    return s + `<text x="${L}" y="${h - 4}" font-size="10" fill="${P.m}">■ tumor (red) · ■ normal (gray) · y = log2(TPM+1)</text></svg>`;
-  }
-
   // ---- final report ----
   async function vReport(v) {
     $('v-title').textContent = 'Final prioritization report'; $('v-sub').textContent = 'top candidates across your active cancer projects';
@@ -453,7 +422,7 @@
     fillFilters(); renderPF(); await refreshOverview(); renderPList();
     let last = null, lv = null; try { last = localStorage.getItem('pj-open'); lv = localStorage.getItem('pj-view'); } catch (e) {}
     if (last && st.overview.some(o => o.id === last)) st.pid = last;
-    setView(lv && ['overview', 'project', 'saved', 'ranking', 'gene', 'report'].includes(lv) ? lv : 'overview');
+    setView(lv && ['overview', 'project', 'saved', 'ranking', 'report'].includes(lv) ? lv : 'overview');
     // a full list sent from the GEPIA2 page
     if (d.projInbox && Date.now() - d.projInbox.at < 10 * 60 * 1000) {
       const inbox = d.projInbox; await del('projInbox');

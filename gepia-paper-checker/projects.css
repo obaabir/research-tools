@@ -45,10 +45,6 @@
 .gx-card-inline a { color: var(--gx-accent); }
 #d-body .sub { margin-top: 16px; }
 
-.genecard { margin: 12px 16px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--gx-hairline); background: var(--gx-hover); }
-.gc-h b { font-size: var(--gx-fs-20); }
-.gc-d { color: var(--gx-text-2); margin: 2px 0 6px; }
-
 .report { padding: 8px 20px 24px; max-width: 1200px; }
 .report h2 { font-size: var(--gx-fs-20); margin: 10px 0 2px; }
 .report h3 { margin: 18px 0 6px !important; }

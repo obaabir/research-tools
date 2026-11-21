@@ -27,48 +27,77 @@
   document.querySelectorAll('#notes-side [data-i]').forEach(el => { if (!el.querySelector('svg')) el.insertAdjacentHTML('afterbegin', I(el.dataset.i, 15)); });
 
   // ---------------- queue ----------------
-  const parse = t => [...new Set(String(t || '').split(/[\s,;]+/).map(x => x.trim()).filter(x => /^[A-Za-z0-9][A-Za-z0-9.\-_]*$/.test(x)))];
-  async function addItems(items) { const q = (await get('qsQueue')).qsQueue; const n0 = q ? q.items.length : 0; const nq = Q.addToQueue(q, items); await set({ qsQueue: nq }); return nq.items.length - n0; }
-  function delays() { const lo = Math.max(1, +$('qs-dmin').value || 5), hi = Math.max(lo, +$('qs-dmax').value || 10); $('qs-dmin').value = lo; $('qs-dmax').value = hi; return { delayMin: lo, delayMax: hi }; }
+  const DELAY = { delayMin: 5, delayMax: 10 };                // polite default delay between genes (seconds)
   function openGepia() { try { chrome.runtime.sendMessage({ type: 'openGepiaGeneral' }, () => void chrome.runtime.lastError); } catch (e) {} }
+  // picked genes (from "Import no-research genes"): [{g, s, cat}] in serial order + the ticked ones
+  let pick = [], picked = new Set(), lastIdx = null;
   $('qs-start').onclick = async () => {
     const q = (await get('qsQueue')).qsQueue;
-    if (q && (q.state === 'paused' || q.state === 'error') && q.pos < q.items.length && !$('qs-genes').value.trim()) {     // Resume
-      await set({ qsQueue: { ...q, ...delays(), state: 'running', msg: '' } }); openGepia(); return;
+    const chosen = pick.filter(x => picked.has(x.g));
+    if (!chosen.length) {
+      if (q && (q.state === 'paused' || q.state === 'error') && q.pos < q.items.length) { await set({ qsQueue: { ...q, ...DELAY, state: 'running', msg: '' } }); openGepia(); return; }   // Resume
+      $('qs-msg').textContent = 'Select genes first: Import no-research genes, then type How many or tick genes.'; return;
     }
-    const genes = parse($('qs-genes').value);
-    if (genes.length) await addItems(genes.map(g => ({ g, cat: 'Pasted list' })));
-    const q2 = (await get('qsQueue')).qsQueue;
-    if (!q2 || q2.pos >= q2.items.length) { $('qs-msg').textContent = 'Nothing to read: paste genes or import no-research genes first.'; return; }
-    $('qs-genes').value = '';
-    await set({ qsQueue: { ...q2, ...delays(), state: 'running', msg: '' } });
+    // Start reads ONLY the selected genes: the waiting part of the queue is replaced by them (finished genes stay in history)
+    const base = q ? { ...q, items: q.items.slice(0, q.pos) } : { items: [], pos: 0 };
+    const nq = Q.addToQueue({ ...base, state: 'idle' }, chosen.map(x => ({ g: x.g, cat: x.cat })));
+    await set({ qsQueue: { ...nq, ...DELAY, state: 'running', msg: '' } });
+    $('qs-msg').textContent = `${chosen.length} selected gene(s) queued.`;
     openGepia();
   };
   $('qs-pause').onclick = async () => { const q = (await get('qsQueue')).qsQueue; if (q) await set({ qsQueue: { ...q, state: 'paused', msg: 'Paused — press Resume to continue.' } }); };
-  // import: genes WITHOUT research from Projects → Saved results (category = cancer + research status)
+  // cancers = your real projects (same as Projects → Saved results)
+  const pstore = GPC_STORE.createStore(GPC_STORE.idbBackend('gpc-projects'));
   async function fillImport() {
-    const sv = (await get('savedResults')).savedResults || {};
-    const cs = Object.keys(sv).filter(c => Object.keys(sv[c]).length).sort();
-    $('qs-imp-c').innerHTML = cs.length ? cs.map(c => `<option>${esc(c)}</option>`).join('') : '<option value="">No saved results yet</option>';
+    let cs = [];
+    try { cs = [...new Set((await pstore.listProjects()).map(p => p.cancer))].sort(); } catch (e) {}
+    const cur = $('qs-imp-c').value;
+    $('qs-imp-c').innerHTML = cs.length ? cs.map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('') : '<option value="">No cancer project yet</option>';
     $('qs-imp').disabled = !cs.length;
   }
+  // import = ALL no-research genes of that cancer in serial order: exactly the Saved results rule
+  // "Only genes without research" (checked for THIS cancer and not Research found)
   $('qs-imp').onclick = async () => {
     const c = $('qs-imp-c').value; if (!c) return;
     const m = ((await get('savedResults')).savedResults || {})[c] || {};
-    const ents = Object.entries(m).sort((a, b) => a[1].s - b[1].s);
-    const d = await get(ents.map(([g, x]) => 'res:' + g + '|' + x.code));
-    const items = [];
-    ents.forEach(([g, x]) => { const r = d['res:' + g + '|' + x.code]; if (!r) return; const cls = r.override ? r.override.cls : r.cls; if (cls !== 'RESEARCH_FOUND') items.push({ g, cat: `${c} · ${STATUS[cls] || cls}` }); });
-    const n = await addItems(items);
-    $('qs-msg').textContent = items.length ? `${n} gene(s) added to the queue from ${c} (${items.length - n} already queued). Press Start.` : `No checked gene without research in ${c}.`;
+    const ents = Object.entries(m).map(([g, x]) => ({ g, s: x.s })).sort((a, b) => a.s - b.s);
+    const d = await get(ents.map(e => 'res:' + e.g + '|' + c));
+    pick = [];
+    ents.forEach(e => { const r = d['res:' + e.g + '|' + c]; if (!r || r.stale || !GPC_BATCH.inScope(r, 'without')) return; const cls = GPC_BATCH.effective(r); pick.push({ g: e.g, s: e.s, cat: `${c} · ${STATUS[cls] || cls}` }); });
+    picked = new Set(); lastIdx = null;
+    $('qs-n').value = '';
+    renderPick();
+    $('qs-msg').textContent = pick.length ? '' : `No gene of ${c} is checked "without research" yet (genes are checked in the Research tab).`;
   };
+  function renderPick() {
+    $('qs-pick').hidden = !pick.length;
+    $('qs-total').textContent = `${pick.length} no-research gene${pick.length === 1 ? '' : 's'}`;
+    $('qs-plist').innerHTML = pick.map((x, i) => `<label class="chk"><input type="checkbox" data-k="${i}" ${picked.has(x.g) ? 'checked' : ''}><span class="num muted">${x.s}</span> <b class="gx-mono">${esc(x.g)}</b> <small class="muted">${esc(x.cat.split(' · ')[1] || '')}</small></label>`).join('');
+    syncPick();
+  }
+  function syncPick() {
+    const a = $('qs-pall'); a.checked = pick.length > 0 && picked.size === pick.length; a.indeterminate = picked.size > 0 && !a.checked;
+    $('qs-start').innerHTML = I('play', 15) + (picked.size ? `Start (${picked.size})` : (queue && (queue.state === 'paused' || queue.state === 'error') && queue.pos < queue.items.length ? 'Resume' : 'Start'));
+  }
+  $('qs-n').oninput = () => { const n = Math.max(0, Math.min(pick.length, parseInt($('qs-n').value, 10) || 0)); picked = new Set(pick.slice(0, n).map(x => x.g)); lastIdx = null; $('qs-plist').querySelectorAll('input').forEach(cb => { cb.checked = picked.has(pick[+cb.dataset.k].g); }); syncPick(); };
+  $('qs-pall').onchange = e => { picked = e.target.checked ? new Set(pick.map(x => x.g)) : new Set(); $('qs-plist').querySelectorAll('input').forEach(cb => { cb.checked = e.target.checked; }); syncPick(); };
+  $('qs-plist').addEventListener('click', e => {
+    const cb = e.target.closest('input[data-k]'); if (!cb) return;
+    const i = +cb.dataset.k;
+    if (e.shiftKey && lastIdx != null) {                       // shift-click: set the whole range like this box
+      const [a, b] = [Math.min(lastIdx, i), Math.max(lastIdx, i)];
+      for (let k = a; k <= b; k++) { cb.checked ? picked.add(pick[k].g) : picked.delete(pick[k].g); }
+      $('qs-plist').querySelectorAll('input').forEach(x => { x.checked = picked.has(pick[+x.dataset.k].g); });
+    } else cb.checked ? picked.add(pick[i].g) : picked.delete(pick[i].g);
+    lastIdx = i; syncPick();
+  });
   function renderQueue() {
     const q = queue;
     const st = q ? q.state : 'idle';
     const total = q ? q.items.length : 0, pos = q ? q.pos : 0;
     $('qs-prog').innerHTML = total ? `<b>${pos} of ${total}</b> read${q.current ? ` · now <b>${esc(q.current)}</b>` : ''} · ${st}` : '';
     $('qs-msg').textContent = q && q.msg ? q.msg : $('qs-msg').textContent;
-    $('qs-start').innerHTML = I('play', 15) + ((st === 'paused' || st === 'error') && pos < total ? 'Resume' : 'Start');
+    syncPick();
     $('qs-start').disabled = st === 'running';
     $('qs-pause').disabled = st !== 'running';
   }
@@ -81,7 +110,7 @@
     $('qs-count').textContent = list.length ? `${list.length} genes · ${ok.length} read · ${list.length - ok.length} failed` : '';
     $('qs-compare').disabled = sel.size < 1;
     $('qs-compare').textContent = `Compare selected (${sel.size})`;
-    if (!list.length) { $('qs-view').innerHTML = `<div class="mx-empty"><div><div class="ic">${I('grid', 22)}</div><b>No gene notes yet</b>Paste genes on the left (or import no-research genes) and press Start, or search a gene yourself on the GEPIA2 General page.</div></div>`; return; }
+    if (!list.length) { $('qs-view').innerHTML = `<div class="mx-empty"><div><div class="ic">${I('grid', 22)}</div><b>No gene notes yet</b>Choose a cancer on the left, press Import no-research genes, select genes and press Start — or search a gene yourself on the GEPIA2 General page.</div></div>`; return; }
     const groups = []; const gi = new Map();
     list.forEach(n => { const c = n.category || 'Uncategorised'; if (!gi.has(c)) { gi.set(c, groups.length); groups.push({ c, items: [] }); } groups[gi.get(c)].items.push(n); });
     const allOk = ok.length && ok.every(n => sel.has(n.gene));
@@ -131,7 +160,14 @@
   // compare = saved notes only (no GEPIA2 search is made here)
   $('qs-compare').onclick = () => { result = Q.compare(notes.list.filter(n => sel.has(n.gene))); sortKey = 'rank'; sortDir = 1; heatN = 30; render(); $('qs-view').scrollTop = 0; };
   function resultHTML() {
-    const { rows, final } = result;
+    const { rows, final, excluded } = result;
+    // NOTE 8: nothing missing is ignored silently — excluded genes and not-captured cancers are listed here
+    const allNc = rows.length ? Q.CODES.filter(c => rows.every(r => r.notCapturedCodes.includes(c))) : [];
+    const someNc = rows.filter(r => r.notCapturedCodes.some(c => !allNc.includes(c)));
+    const warn = (excluded.length || allNc.length || someNc.length) ? `<div class="banner inline qs-warn">${I('alert', 15)}<div><b>Not captured — not used in the ranking:</b>
+      ${excluded.length ? `<br>${excluded.length} gene(s) excluded: ${excluded.map(x => `<b>${esc(x.gene)}</b> (${esc(x.why)})`).join(', ')}` : ''}
+      ${allNc.length ? `<br>${allNc.join(', ')}: no median on the GEPIA2 page for any of these genes.` : ''}
+      ${someNc.length ? `<br>${someNc.map(r => `<b>${esc(r.gene)}</b>: ${r.notCapturedCodes.filter(c => !allNc.includes(c)).join(', ')}`).join('; ')}` : ''}</div></div>` : '';
     const fin = final.length ? final.map(r => `<b class="gx-mono">${esc(r.gene)}</b> — strongest in ${r.strongest.map(x => `<b>${x.code}</b> (${x.fc > 0 ? '▲ higher' : '▼ lower'} in tumor, log2FC ${x.fc > 0 ? '+' : ''}${x.fc.toFixed(2)})`).join(', ')}`).join('<br>')
       : 'None of the selected genes has a GEPIA2-marked cancer above the expression floor.';
     const key = { rank: r => r.rank, gene: r => r.gene, score: r => r.score, counted: r => r.counted }[sortKey];
@@ -139,7 +175,7 @@
     const th = (k, label) => `<th data-sort="${k}" class="sortable${sortKey === k ? ' on' : ''}" aria-sort="${sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${sortKey === k ? (sortDir > 0 ? ' ↑' : ' ↓') : ''}</th>`;
     const shown = Math.min(heatN, rows.length);
     return `<section class="qs-result"><div class="qs-res-h"><b>Comparison of ${rows.length} gene${rows.length > 1 ? 's' : ''}</b><span class="muted">from saved notes only — no new GEPIA2 searches</span><button class="btn icon" id="qs-res-x" aria-label="Close comparison">${I('x', 15)}</button></div>
-      <div class="final">${I('found', 16)}<div><span class="lbl">Final gene${final.length > 1 ? 's' : ''}</span><br>${fin}</div></div>
+      <div class="final">${I('found', 16)}<div><span class="lbl">Final gene${final.length > 1 ? 's' : ''}</span><br>${fin}</div></div>${warn}
       <p class="hint">Score = sum of |log2FC| (log2 of (tumor+1)/(normal+1) medians) over the cancers GEPIA2 marks red or green, counting only cancers where tumor or normal median is at least ${Q.FLOOR} TPM. This shows an expression difference, not proof of biological importance.</p>
       <div class="r-table-wrap qs-rank"><table class="r-table"><thead><tr>${th('rank', '#')}${th('gene', 'Gene')}<th>Category</th><th>Strongest cancers</th><th>Direction</th>${th('score', 'Size (score)')}${th('counted', 'Cancers affected')}<th>Reason</th></tr></thead><tbody>
       ${sorted.map(r => `<tr><td class="num">${r.rank}</td><td class="g"><b>${esc(r.gene)}</b></td><td>${esc(r.category || '')}</td><td>${r.strongest.map(x => `${x.code} <span class="${x.fc > 0 ? 'up' : 'down'}">${x.fc > 0 ? '▲' : '▼'}${Math.abs(x.fc).toFixed(2)}</span>`).join(', ') || '—'}</td>
@@ -185,7 +221,6 @@
     setMode('notes');
     const d = await get(['qsNotes', 'qsQueue']);
     notes = d.qsNotes || { list: [] }; queue = d.qsQueue || null;
-    if (queue) { $('qs-dmin').value = queue.delayMin || 5; $('qs-dmax').value = queue.delayMax || 10; }
     fillImport(); renderQueue(); render();
   })();
 })();

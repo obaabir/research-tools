@@ -40,3 +40,11 @@ th.sortable:hover, th.sortable.on { color: var(--gx-accent); }
 .heat-h { margin: 12px 0 0; font-size: 13px; }
 .heat-more { display: flex; gap: 8px; margin: 6px 0 2px; }
 .qs-list tr.grp input { accent-color: var(--gx-accent); }
+
+.qs-pick-h { display: grid; gap: 6px; margin: 10px 0 2px; font-size: 13px; }
+.qs-pick-h .field.inl { justify-content: space-between; }
+.qs-pick-h input { width: 70px; }
+.qs-pick-list { max-height: 260px; overflow: auto; border: 1px solid var(--gx-hairline); border-radius: 9px; padding: 2px 8px; }
+.qs-pick-list .chk { margin: 3px 0; font-size: 12.5px; align-items: center; user-select: none; }
+.qs-pick-list .num { min-width: 34px; display: inline-block; text-align: right; }
+.qs-warn { margin: 6px 0 !important; font-size: 12.5px; }

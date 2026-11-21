@@ -68,6 +68,10 @@ check('6e', 'direction + one-sentence reason', 'MIXED mixed; reason names cancer
 const cmpReal = Q.compare([n1, n2]);
 check('6f', 'real genes compare without error; failed notes are excluded', '2 rows', cmpReal.rows.length + ' rows, final ' + cmpReal.final.map(r => r.gene), cmpReal.rows.length === 2 && Q.compare([n1, n3]).rows.length === 1);
 // 8 persistence: notes are plain JSON
+const cmpMiss = Q.compare([n1, partial]);
+check('8a', 'gene with missing marks is excluded from the ranking and listed with the reason (NOTE 8)', 'ranked NPTX2 only; excluded PART', `ranked ${cmpMiss.rows.map(r => r.gene)}; excluded ${cmpMiss.excluded.map(x => x.gene + ': ' + x.why)}`,
+  cmpMiss.rows.length === 1 && cmpMiss.rows[0].gene === 'NPTX2' && cmpMiss.excluded.length === 1 && cmpMiss.excluded[0].gene === 'PART');
+check('8b', 'per-cancer not-captured cancers are named (MESO, UVM for every gene)', 'MESO, UVM', Q.summarize(n1).notCapturedCodes.join(', '), Q.summarize(n1).notCapturedCodes.join() === 'MESO,UVM');
 check(8, 'notes survive restart (plain JSON in extension storage)', 'round-trip equal', 'JSON', JSON.stringify(JSON.parse(JSON.stringify(st))) === JSON.stringify(st));
 
 const pass = rows.filter(r => r.ok).length;

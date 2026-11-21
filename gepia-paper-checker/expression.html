@@ -35,14 +35,16 @@
     <div id="notes-side">
       <section class="sb-sec">
         <div class="sb-h">Read genes from GEPIA2</div>
-        <textarea id="qs-genes" rows="5" placeholder="Genes to read (spaces, commas or new lines)" aria-label="Genes to read"></textarea>
         <div class="qs-import">
           <select id="qs-imp-c" aria-label="Cancer to import from"></select>
           <button class="btn" id="qs-imp">Import no-research genes</button>
         </div>
-        <div class="row2">
-          <label class="field"><span>Delay min (s)</span><input type="number" id="qs-dmin" min="1" value="5"></label>
-          <label class="field"><span>Delay max (s)</span><input type="number" id="qs-dmax" min="1" value="10"></label>
+        <div id="qs-pick" hidden>
+          <div class="qs-pick-h"><b id="qs-total"></b>
+            <label class="field inl"><span>How many</span><input type="number" id="qs-n" min="0" aria-label="How many genes, in serial order"></label></div>
+          <label class="chk"><input type="checkbox" id="qs-pall"> Select all</label>
+          <div class="qs-pick-list" id="qs-plist"></div>
+          <div class="hint">Shift-click to select a range.</div>
         </div>
         <div class="run-btns" style="margin-top:8px">
           <button class="btn primary" id="qs-start" data-i="play">Start</button>
@@ -164,6 +166,9 @@
 <script src="lib/cancers.js"></script>
 <script src="lib/expr.js"></script>
 <script src="expression.js"></script>
+<script src="lib/genes.js"></script>
+<script src="lib/store.js"></script>
+<script src="lib/batch.js"></script>
 <script src="lib/qsnotes.js"></script>
 <script src="expnotes.js"></script>
 </body>

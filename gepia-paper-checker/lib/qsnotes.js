@@ -65,13 +65,12 @@
   // per gene: counts + score.  score = sum of |log2FC| over cancers GEPIA2 marks red/green whose larger median is >= FLOOR TPM
   function summarize(note, floor) {
     floor = floor == null ? FLOOR : floor;
-    const up = [], down = [], used = []; let notCaptured = 0, belowFloor = 0;
+    const up = [], down = [], used = [], ncCodes = []; let belowFloor = 0;
     CODES.forEach(c => {
       const x = note.cancers[c];
-      if (!x || x.mark == null) { notCaptured++; return; }
+      if (!x || x.mark == null || x.fc == null) { ncCodes.push(c); return; }       // a missing mark or median -> not captured, not used
       if (x.mark === 'up') up.push(c); if (x.mark === 'down') down.push(c);
       if (x.mark === 'none') return;
-      if (x.fc == null) { notCaptured++; return; }
       if (Math.max(x.tm, x.nm) < floor) { belowFloor++; return; }
       used.push({ code: c, fc: x.fc, mark: x.mark });
     });
@@ -79,7 +78,7 @@
     const score = Math.round(used.reduce((s, x) => s + Math.abs(x.fc), 0) * 100) / 100;
     const direction = !used.length ? '—' : used.every(x => x.fc > 0) ? 'higher in tumor' : used.every(x => x.fc < 0) ? 'lower in tumor' : 'mixed';
     return { up: up.length, down: down.length, marked: up.length + down.length, counted: used.length, score, direction, strongest: used.slice(0, 3),
-             maxAbsFc: used.length ? Math.abs(used[0].fc) : 0, notCaptured, belowFloor };
+             maxAbsFc: used.length ? Math.abs(used[0].fc) : 0, notCaptured: ncCodes.length, notCapturedCodes: ncCodes, belowFloor };
   }
   function reason(n, s) {
     if (!s.counted) return `${n.gene}: no cancer with a GEPIA2 significance mark above the ${FLOOR} TPM floor${s.notCaptured ? ` (${s.notCaptured} cancers not captured)` : ''} — no clear expression difference.`;
@@ -88,12 +87,15 @@
            (s.belowFloor ? `; ${s.belowFloor} marked cancer(s) ignored, both medians < ${FLOOR} TPM` : '') + (s.notCaptured ? `; ${s.notCaptured} not captured` : '') + '.';
   }
   // notes: selected readable notes -> ranked rows; final = top gene(s) (ties share the top)
+  // genes whose medians or significance marks could not be read are EXCLUDED from the ranking (listed in `excluded`)
   function compare(notes) {
-    const rows = notes.filter(n => n.status === 'ok').map(n => { const s = summarize(n); return { gene: n.gene, category: n.category, ...s, why: reason(n, s) }; });
+    const excluded = notes.filter(n => n.status !== 'ok' || (n.missing || []).length)
+      .map(n => ({ gene: n.gene, why: n.status !== 'ok' ? (n.error || 'not read') : (n.missing || []).join(' and ') + ' not captured' }));
+    const rows = notes.filter(n => n.status === 'ok' && !(n.missing || []).length).map(n => { const s = summarize(n); return { gene: n.gene, category: n.category, ...s, why: reason(n, s) }; });
     rows.sort((a, b) => b.score - a.score || b.counted - a.counted || b.maxAbsFc - a.maxAbsFc || a.gene.localeCompare(b.gene));
     rows.forEach((r, i) => { r.rank = i + 1; });
     const final = rows.length && rows[0].score > 0 ? rows.filter(r => r.score === rows[0].score) : [];
-    return { rows, final };
+    return { rows, final, excluded };
   }
 
   // notes store: { list: [note…] } serial = first-read order; re-reading replaces in place (no duplicates)
