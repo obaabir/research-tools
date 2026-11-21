@@ -1,0 +1,66 @@
+/* Projects page — extends dashboard.css + expression.css; colours from ui/tokens.css */
+.mini-prog { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--gx-hover); overflow: hidden; }
+.mini-prog.wide { display: inline-block; width: 80px; vertical-align: middle; margin: 0 6px 0 0; }
+.mini-prog i { display: block; height: 100%; background: var(--gx-accent); border-radius: 2px; }
+.list { max-height: 46vh; }
+.btn.danger { color: var(--gx-danger); }
+.btn.primary.danger, .dlg-btns .btn.danger { background: var(--gx-danger); color: #fff; border-color: transparent; }
+.search.wide { flex: 1; min-width: 260px; }
+.ex-tools .search { position: relative; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; padding: 12px 16px 4px; }
+.kpis > div { padding: 10px 12px; border-radius: 10px; background: var(--gx-hover); border: 1px solid var(--gx-hairline); }
+.kpis b { display: block; font-size: var(--gx-fs-20); font-weight: 600; }
+.kpis span { display: inline-flex; align-items: center; gap: 5px; font-size: var(--gx-fs-12); color: var(--st, var(--gx-text-3)); }
+.pj-t td { vertical-align: middle; }
+.pj-t .g small { font-size: 11px; }
+.dimrow td { opacity: .55; }
+.dimrow:hover td { opacity: 1; }
+.cellbtn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; }
+.cellbtn:focus-visible { box-shadow: var(--gx-focus); }
+.cellbtn:hover .gx-badge { filter: brightness(1.15); }
+.inl-chk { display: inline-flex; margin: 0 0 0 4px; font-size: 12px; }
+
+.tier { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; font: 600 12px var(--gx-mono); background: var(--gx-hover); color: var(--gx-text-2); }
+.tier.t1 { background: var(--gx-found-soft); color: var(--gx-found); }
+.tier.t2 { background: var(--gx-accent-soft); color: var(--gx-accent); }
+.tier.t3 { background: var(--gx-mention-soft); color: var(--gx-mention); }
+.lvl { font-size: 12px; font-weight: 600; }
+.lvl.lHigh { color: var(--gx-found); } .lvl.lMedium { color: var(--gx-mention); } .lvl.lLow { color: var(--gx-text-3); }
+.matrix-legend { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 10px 16px 0; }
+.mx-mini { border-collapse: collapse; font-size: 12px; }
+.mx-mini th, .mx-mini td { padding: 3px 8px; text-align: center; border-bottom: 1px solid var(--gx-hairline); }
+.mx-mini th:first-child { text-align: left; color: var(--gx-text-3); font-weight: 500; }
+.matrix-legend .hint { max-width: 520px; }
+
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: var(--gx-fs-13); margin: 6px 0; }
+.kv span { color: var(--gx-text-3); }
+.kv b { font-weight: 500; }
+.flagbox { margin: 8px 0; padding: 8px 10px; border-radius: 9px; background: var(--gx-warn-bg); color: var(--gx-text); font-size: var(--gx-fs-12); display: grid; gap: 4px; }
+.flagbox svg { color: var(--gx-mention); vertical-align: -2px; }
+.histlist { margin: 4px 0; padding-left: 18px; font-size: var(--gx-fs-13); display: grid; gap: 3px; }
+.extlinks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.extlinks .btn { height: 28px; font-size: 12px; text-decoration: none; }
+.gx-card-inline { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--gx-hairline); background: var(--gx-hover); }
+.gx-card-inline a { color: var(--gx-accent); }
+#d-body .sub { margin-top: 16px; }
+
+.genecard { margin: 12px 16px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--gx-hairline); background: var(--gx-hover); }
+.gc-h b { font-size: var(--gx-fs-20); }
+.gc-d { color: var(--gx-text-2); margin: 2px 0 6px; }
+
+.report { padding: 8px 20px 24px; max-width: 1200px; }
+.report h2 { font-size: var(--gx-fs-20); margin: 10px 0 2px; }
+.report h3 { margin: 18px 0 6px !important; }
+.report li { margin: 3px 0; }
+.report .r-table td { font-size: 12px; }
+@media print {
+  .topbar, .sidebar, .ex-tools, .mx-bar, .aurora { display: none !important; }
+  body { overflow: visible; background: #fff; color: #000; }
+  .shell { display: block; height: auto; padding: 0; }
+  .mx-panel, .mx-scroll { overflow: visible !important; border: 0; box-shadow: none; background: none; }
+}
+
+.r-table th.gx-st-R, .r-table th.gx-st-M, .r-table th.gx-st-N, .r-table th.gx-st-U { color: var(--st); white-space: nowrap; }
+.r-table th svg { vertical-align: -2px; }
+.r-table td.num { white-space: nowrap; }

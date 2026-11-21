@@ -10,6 +10,18 @@
   const CANCERS = window.GPC_CANCERS || {};
   const UI = window.GPC_UI;
   const S = chrome.storage.local;
+  // After the extension is reloaded/updated, this already-open page keeps the OLD script, which can no longer talk
+  // to the extension (every button would silently do nothing). Detect it and tell the user to refresh the page.
+  const alive = () => { try { return !!(chrome.runtime && chrome.runtime.id); } catch (e) { return false; } };
+  const STALE = 'Paper Checker was updated or reloaded. Press F5 to refresh this GEPIA page, then try again. (You can also open the dashboard from the extension icon in the toolbar.)';
+  function send(msg) {
+    if (!alive()) { staleNotice(); return false; }
+    try { chrome.runtime.sendMessage(msg, () => void chrome.runtime.lastError); return true; } catch (e) { staleNotice(); return false; }
+  }
+  function staleNotice() {
+    const el = document.querySelector('#gpc-panel .gpc-status');
+    if (el) { el.textContent = '⚠ ' + STALE; el.style.color = '#F5B544'; } else alert(STALE);
+  }
   const get = k => new Promise(r => S.get(k, r));
   const set = o => new Promise(r => S.set(o, r));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -161,10 +173,11 @@
   }
 
   // ---------------- data from the batch ----------------
-  let lastCancer = '';
+  let lastCancer = '', lastList = '';
   async function loadIdx() {
     const c = dataset();
     lastCancer = c;
+    if (!lastList) lastList = gepiaDataset();
     idxMap = c ? ((await get('idx:' + c))['idx:' + c] || {}) : {};
   }
   function refreshQueued() {
@@ -202,6 +215,7 @@
         </div>
         <button class="gpc-start gpc-gold">▶ Check on Scholar (0)</button>
         <button class="gpc-dash">📊 Open dashboard</button>
+        <button class="gpc-proj" title="Send this cancer's COMPLETE differential-genes list (all pages) to a Projects dashboard">📁 Send full list to Projects</button>
         <div class="gpc-progress"><div></div></div>
         <div class="gpc-status"></div>
         <div class="gpc-summary"></div>
@@ -305,20 +319,42 @@
 
   // send selected genes x current cancer to the batch
   $('.gpc-start').addEventListener('click', async () => {
+    if (!alive()) { staleNotice(); return; }
     const c = dataset();
     if (!CANCERS[c]) { flash('GEPIA-তে কোনো cancer (Dataset) বেছে List চাপো।'); return; }
     if (!selected.size) { flash('কোনো gene select করা নেই।'); return; }
-    const keys = [...selected].map(g => g + '|' + c);
-    const inbox = (await get('inbox')).inbox || [];
-    await set({ inbox: inbox.concat(keys) });
+    // ONLY the selected genes go to Research, numbered by their row in GEPIA's full list (source order)
+    const rows = syncInfo() || [];
+    const listCancer = gepiaDataset() || c;
+    const items = GPC_BATCH.serials([...selected], rows.map(r => r.gene));
+    const keys = items.map(x => x.g + '|' + c);
+    const d = await get(['inbox', 'batch', 'savedResults']);
+    await set({ inbox: (d.inbox || []).concat(keys),
+                batch: GPC_BATCH.mergeBatch(d.batch, { cancer: listCancer, code: c, genes: items }),
+                savedResults: GPC_BATCH.addSaved(d.savedResults, listCancer, c, items) });
     hideMarks = false;
     keys.forEach(k => queued.add(k));
-    renderAll();
-    chrome.runtime.sendMessage({ type: 'openDashboard', focus: false }, () => void chrome.runtime.lastError);
-    flash(`${keys.length}টা gene (${c}) batch-এ পাঠানো হয়েছে। Dashboard tab-এ check চলছে, ফলাফল এখানে নিজে থেকেই আসবে। ` +
+    selected.clear();                       // sent -> selection starts empty again (no stale re-sends)
+    syncAllCheckboxes();
+    renderAll(); updatePanel();
+    send({ type: 'openDashboard', focus: false });
+    flash(`${keys.length}টা gene (${c}) Research-এ পাঠানো হয়েছে। Selection খালি করা হলো। ` +
           'আগে চেক হওয়া gene আবার চেক হবে না।');
   });
-  $('.gpc-dash').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'openDashboard', focus: true }, () => void chrome.runtime.lastError));
+  // full Download data (all rows, not only the visible page) -> Projects page import dialog
+  $('.gpc-proj').addEventListener('click', () => {
+    const a = [...document.querySelectorAll('a[download]')].find(x => x.href.startsWith('data:') && x.href.includes('Gene%20Symbol'));
+    const code = gepiaDataset();
+    const status = t => { $('.gpc-status').textContent = t; };
+    if (!a || !code) { status('Open Differential Genes, pick a cancer and press "List" first.'); return; }
+    let text = ''; try { text = decodeURIComponent(a.href.slice(a.href.indexOf(',') + 1)); } catch (e) { status('Could not read the GEPIA2 download data.'); return; }
+    const params = { method: (document.querySelector('#degenes_anova') || {}).checked === false ? 'LIMMA' : 'ANOVA',
+      fcCutoff: parseFloat((document.getElementById('degenes_fccutoff') || {}).value) || 1, qCutoff: parseFloat((document.getElementById('degenes_qcutoff') || {}).value) || 0.01 };
+    if (!alive()) { staleNotice(); return; }
+    chrome.storage.local.set({ projInbox: { cancer: code, text, params, at: Date.now(), source: 'GEPIA2 page (Differential Genes download data)' } }, () =>
+      send({ type: 'openPage', page: 'projects.html', focus: true }));
+  });
+  $('.gpc-dash').addEventListener('click', () => send({ type: 'openDashboard', focus: true }));
 
   // ---------------- saved / export for this cancer ----------------
   const savedGenes = () => Object.entries(idxMap).filter(([, v]) => v[0] === 'N' || v[0] === 'M').map(([g, v]) => ({ g, v })).sort((a, b) => a.g.localeCompare(b.g));
@@ -447,6 +483,7 @@
       if (m !== mode) { mode = m; await loadIdx(); renderAll(); updatePanel(); }
     }
     if (ch.job) { job = ch.job.newValue || job; refreshQueued(); }
+    if (ch.selReset) { selected.clear(); syncAllCheckboxes(); updatePanel(); flash('Research খালি করা হয়েছে — selection-ও খালি।'); }
     if (ch['idx:' + dataset()]) idxMap = ch['idx:' + dataset()].newValue || {};
     if (ch.job || ch['idx:' + dataset()]) { renderAll(); updatePanel(); }
   });
@@ -457,6 +494,7 @@
     if (muts.every(m => panel.contains(m.target) || (m.target.id === 'gpch-card') || (m.target.closest && m.target.closest('#gpch-card')))) return;
     clearTimeout(timer);
     timer = setTimeout(async () => {
+      if (gepiaDataset() !== lastList) { lastList = gepiaDataset(); selected.clear(); info.clear(); syncAllCheckboxes(); }   // another cancer list: old selection is stale
       if (dataset() !== lastCancer) { await loadIdx(); renderAll(); }
       inject();
       updatePanel();
@@ -465,8 +503,73 @@
 
   // the Dataset dropdown changes without any DOM mutation
   document.addEventListener('change', async e => {
-    if (e.target && e.target.id === 'degenes_select') { await loadIdx(); renderAll(); updatePanel(); }
+    if (e.target && e.target.id === 'degenes_select') { selected.clear(); syncAllCheckboxes(); await loadIdx(); renderAll(); updatePanel(); }
   }, true);
+
+  // ---------------- Expression notes: GEPIA2 General page (Quick Search) ----------------
+  // Queue runner: one gene at a time, polite random delay, stops on a site error and marks that gene failed.
+  // Auto-capture: when YOU run a Quick Search here, that gene's data is saved too.
+  const TAB = Math.random().toString(36).slice(2);
+  let qsDriving = false;
+  async function saveQsNote(note) {
+    const cur = (await get('qsNotes')).qsNotes;
+    const next = GPC_QS.upsert(cur, note);
+    await set({ qsNotes: next });
+    return next.list.length;
+  }
+  async function qsDrive() {
+    if (qsDriving || !alive() || !window.GPC_QSDRIVER || !GPC_QSDRIVER.isGeneral()) return;
+    const d = await get(['qsQueue', 'qsLock']); const q0 = d.qsQueue;
+    if (!q0 || q0.state !== 'running') return;
+    if (d.qsLock && d.qsLock.id !== TAB && Date.now() - d.qsLock.at < 20000) return;      // another GEPIA tab is reading
+    qsDriving = true;
+    const beat = setInterval(() => { if (alive()) set({ qsLock: { id: TAB, at: Date.now() } }); }, 5000);
+    await set({ qsLock: { id: TAB, at: Date.now() } });
+    try {
+      while (alive()) {
+        const q = (await get('qsQueue')).qsQueue;
+        if (!q || q.state !== 'running') break;
+        if (q.pos >= q.items.length) { await set({ qsQueue: { ...q, state: 'done', current: null, msg: `Done: ${q.items.length} genes in the queue processed.` } }); flash('Expression: queue finished.'); break; }
+        const it = q.items[q.pos];
+        await set({ qsQueue: { ...q, current: it.g, msg: '' } });
+        flash(`Expression: reading ${it.g} (${q.pos + 1} of ${q.items.length})…`);
+        const r = await GPC_QSDRIVER.search(it.g, 45000);
+        const at = new Date().toISOString();
+        let stop = null;
+        if (r.status === 'ok') { const n = await saveQsNote(GPC_QS.buildNote(it.g, r.raw, it.cat, at)); flash(`✓ ${it.g} saved — ${n} genes in Gene notes (${q.pos + 1} of ${q.items.length} in the queue)`); }
+        else if (r.status === 'notfound') await saveQsNote({ gene: it.g, status: 'failed', error: 'Gene not found in GEPIA2', category: it.cat, readAt: at });
+        else {
+          stop = r.status === 'timeout' ? 'GEPIA2 did not finish loading this gene within 45 s (site error, slow server or a block).' : (r.error || 'unknown error');
+          await saveQsNote({ gene: it.g, status: 'failed', error: stop, category: it.cat, readAt: at });
+        }
+        const q2 = (await get('qsQueue')).qsQueue;
+        const next = { ...q2, pos: q2.pos + 1, current: null };
+        if (stop) { next.state = 'error'; next.msg = `Stopped at ${it.g}: ${stop} Progress is saved — press Resume to continue.`; await set({ qsQueue: next }); flash('Expression: stopped — ' + stop); break; }
+        await set({ qsQueue: next });
+        if (next.state !== 'running' || next.pos >= next.items.length) continue;
+        const lo = Math.max(1, +q2.delayMin || 5), hi = Math.max(lo, +q2.delayMax || 10);
+        const until = Date.now() + (lo + Math.random() * (hi - lo)) * 1000;     // polite delay between genes
+        while (Date.now() < until) { await new Promise(x => setTimeout(x, 500)); const qq = (await get('qsQueue')).qsQueue; if (!qq || qq.state !== 'running') break; }
+      }
+    } finally { clearInterval(beat); qsDriving = false; if (alive()) { const l = (await get('qsLock')).qsLock; if (l && l.id === TAB) chrome.storage.local.remove('qsLock'); } }
+  }
+  // auto-capture of your own Quick Search
+  function qsManual() {
+    if (qsDriving || !alive() || !window.GPC_QSDRIVER || !GPC_QSDRIVER.isGeneral()) return;
+    const g = (document.getElementById('genesearch').value || '').trim();
+    if (!g || !/^[A-Za-z0-9][A-Za-z0-9.\-_]*$/.test(g)) return;
+    const prev = GPC_QSDRIVER.snapshot(), prevGene = GPC_QSDRIVER.shownGene();
+    GPC_QSDRIVER.waitFor(g, prev, prevGene, 45000).then(async r => {
+      if (qsDriving || !alive()) return;
+      if (r.status === 'ok') { const n = await saveQsNote(GPC_QS.buildNote(g, r.raw, 'Manual search', new Date().toISOString())); flash(`✓ ${g} saved — ${n} genes in Gene notes`); }
+      else if (r.status === 'notfound') flash(`${g}: not found in GEPIA2 — not saved.`);
+    });
+  }
+  document.addEventListener('click', e => { if (e.target && e.target.id === 'gopic' && !qsDriving) qsManual(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'genesearch' && !qsDriving) qsManual(); }, true);
+  window.addEventListener('hashchange', () => setTimeout(qsDrive, 1500));
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.qsQueue && ch.qsQueue.newValue && ch.qsQueue.newValue.state === 'running' && !qsDriving) setTimeout(qsDrive, 800); });
+  setTimeout(qsDrive, 2500);
 
   fillSettings();
   inject();

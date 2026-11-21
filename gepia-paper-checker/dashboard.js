@@ -18,6 +18,7 @@
   let running = false, stopFlag = false, lastBlockedTab = null;
   let job = { combos: [], pos: 0, state: 'idle' };
   let idx = {};                         // code -> { gene: idx value }
+  let batch = null;                     // the genes YOU sent (current Research batch) — the only genes shown here
   let loaded = false;
 
   // icons in static markup
@@ -93,7 +94,7 @@
     const lines = text.split(/\r?\n/);
     const head = lines.shift().split('\t').map(h => h.trim().replace(/^"|"$/g, ''));
     const col = n => head.indexOf(n);
-    const iS = col('symbol'), iN = col('name'), iA = col('alias_symbol'), iP = col('prev_symbol'), iSt = col('status');
+    const iS = col('symbol'), iN = col('name'), iA = col('alias_symbol'), iP = col('prev_symbol'), iSt = col('status'), iLG = col('locus_group'), iLT = col('locus_type'), iE = col('ensembl_gene_id');
     if (iS < 0 || iN < 0) throw new Error('Not an HGNC file: columns "symbol" and "name" are missing.');
     const rows = [];
     for (const l of lines) {
@@ -101,13 +102,13 @@
       const c = l.split('\t').map(x => x.trim().replace(/^"|"$/g, ''));
       if (iSt >= 0 && c[iSt] && !/approved/i.test(c[iSt])) continue;
       const split = i => (i >= 0 && c[i] ? c[i].split('|').map(s => s.trim()).filter(Boolean) : []);
-      rows.push({ s: c[iS], n: c[iN], a: split(iA), p: split(iP) });
+      rows.push({ s: c[iS], n: c[iN], a: split(iA), p: split(iP), lg: iLG >= 0 ? c[iLG] : '', lt: iLT >= 0 ? c[iLT] : '', e: iE >= 0 ? c[iE] : '' });
     }
     const approved = new Set(rows.map(r => r.s)), amb = new Set(R0.ambiguousSymbols);
     const map = {}, prev = {};
     for (const r of rows) {
       const al = [...r.p, ...r.a].filter(x => x !== r.s && !approved.has(x) && x.length >= R0.minAliasLength && !amb.has(x) && /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(x));
-      map[r.s] = { n: r.n, a: [...new Set(al)].slice(0, 6) };
+      map[r.s] = { n: r.n, a: [...new Set(al)].slice(0, 6), lg: r.lg || undefined, lt: r.lt || undefined, e: r.e || undefined };
       r.p.forEach(p => { if (!approved.has(p)) prev[p] = r.s; });
     }
     return { map, prev, count: rows.length };
@@ -210,10 +211,14 @@
   }
   $('b-start').onclick = () => start();
   $('b-pause').onclick = () => { stopFlag = true; renderStatus(); };
+  // Clear: empty this Research view (genes, statuses, counters) + the waiting queue, and reset the GEPIA selection.
+  // Checked results are NOT deleted: they stay cached and in Projects → Saved results.
   $('b-clearq').onclick = async () => {
-    if (running) { banner('Pause first, then clear the queue.', 'err'); return; }
-    if (!confirm('Remove all waiting combinations from the queue? Results already found are kept.')) return;
-    await saveJob({ combos: [], pos: 0, state: 'idle', liveRequests: job.liveRequests || 0, cacheHits: job.cacheHits || 0, done: 0 });
+    if (running) { banner('Pause first, then press Clear.', 'err'); return; }
+    await set({ inbox: [], batch: null, selReset: Date.now() });
+    batch = null;
+    await saveJob({ combos: [], pos: 0, state: 'idle', liveRequests: 0, cacheHits: 0, done: 0 });
+    banner('');
     renderMatrix();
   };
 
@@ -237,6 +242,14 @@
       }
     }
     await addKeys(keys);
+    {   // manually added genes join the Research view (one cancer column: the first one chosen)
+      const code = codes[0], b0 = (await get('batch')).batch;
+      const start = b0 && b0.cancer === code && b0.code === code ? Math.max(0, ...b0.genes.map(x => x.s)) : 0;
+      const items = genes.map((g, i) => ({ g, s: start + i + 1 }));
+      const sv = (await get('savedResults')).savedResults;
+      await set({ batch: GPC_BATCH.mergeBatch(b0, { cancer: code, code, genes: items }), savedResults: GPC_BATCH.addSaved(sv, code, code, items) });
+      if (codes.length > 1) banner(`All ${codes.length} cancers were queued, but this view shows one cancer (${code}). See Projects → Saved results for each cancer.`);
+    }
     $('add-msg').textContent = `${keys.length.toLocaleString()} combinations added (${genes.length} genes × ${codes.length} cancers).`;
     $('genes').value = '';
     renderMatrix();
@@ -376,17 +389,16 @@
   }
   // reload=false for pure filter changes: no storage read, just recompute + repaint
   async function renderMatrix(reload = true) {
-    if (reload || !Object.keys(idx).length) await loadIdx();
+    if (reload || !Object.keys(idx).length) { await loadIdx(); batch = (await get('batch')).batch || null; }
     M.queued = new Set(job.combos.slice(job.pos));
-    const genes = new Set(), used = new Set();
-    job.combos.forEach(k => { const [g, c] = k.split('|'); genes.add(g); used.add(c); });
-    CODES.forEach(c => Object.keys(idx[c]).forEach(g => { genes.add(g); used.add(c); }));
-    const cols = CODES.filter(c => used.has(c));
+    // only the current batch, in source-list order, for the one cancer column it was checked in
+    const genes = batch ? batch.genes.map(x => x.g) : [];
+    const cols = batch ? [batch.code] : [];
     const counts = { all: 0 };
     const q = $('f-gene').value.trim().toUpperCase();
     const filtering = fStatus || $('f-conf').value || $('f-extra').value;
     const list = [];
-    [...genes].sort().forEach(g => {
+    genes.forEach(g => {
       let any = false;
       cols.forEach(c => {
         const s = cellOf(g, c);
@@ -400,7 +412,8 @@
     });
     M.genes = list; M.cols = cols; M.filtering = filtering;
     renderChips(counts);
-    $('mx-sub').textContent = genes.size ? `${list.length.toLocaleString()} of ${genes.size.toLocaleString()} genes × ${cols.length} cancers` : '';
+    $('mx-sub').textContent = genes.length ? `${list.length.toLocaleString()} of ${genes.length.toLocaleString()} genes` : '';
+    $('mx-title').textContent = batch ? `Results — ${batch.cancer}${batch.code === 'PAN' ? ' (pan-cancer search)' : ''}` : 'Results';
     loaded = true;
     paint(true);
   }
@@ -410,13 +423,13 @@
     if (!M.genes.length) {
       const none = !M.cols.length;
       box.innerHTML = `<div class="mx-empty"><div><div class="ic">${I(none ? 'grid' : 'search', 22)}</div>` +
-        (none ? '<b>No genes yet</b>Add genes in the sidebar, or press “Check on Scholar” on the GEPIA page.' : '<b>Nothing matches these filters</b>Clear the search or choose “All”.') + '</div></div>';
+        (none ? '<b>No genes in Research</b>Select genes on the GEPIA page and press “Check on Scholar”. Earlier results are kept in Projects → Saved results.' : '<b>Nothing matches these filters</b>Clear the search or choose “All”.') + '</div></div>';
       return;
     }
     const top = box.scrollTop, h = box.clientHeight || 600;
     const first = Math.max(0, Math.floor((top - HEAD_H) / ROW_H) - OVERSCAN);
     const last = Math.min(M.genes.length, Math.ceil((top + h) / ROW_H) + OVERSCAN);
-    let html = `<div class="mx-head" role="row"><div class="mx-g" role="columnheader">Gene</div>${M.cols.map((c, i) => `<div class="mx-h" role="columnheader" data-ci="${i}" title="${UI.esc(CANCERS[c].name)}">${c}</div>`).join('')}</div>`;
+    let html = `<div class="mx-head" role="row"><div class="mx-g" role="columnheader">Gene</div>${M.cols.map((c, i) => `<div class="mx-h" role="columnheader" data-ci="${i}" title="${UI.esc(batch ? (CANCERS[batch.cancer] || CANCERS[c]).name : CANCERS[c].name)}${c === 'PAN' ? ' — pan-cancer search' : ''}">${batch ? batch.cancer : c}</div>`).join('')}</div>`;
     html += `<div style="height:${first * ROW_H}px"></div>`;
     for (let r = first; r < last; r++) {
       const g = M.genes[r];
@@ -585,15 +598,24 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
+  // the ONE export here: genes of this batch WITHOUT research (Mention only, No relevant research, Unclear). Research found is never written.
   $('b-csv').onclick = async () => {
-    await loadIdx();
-    const keys = [];
-    const q = $('f-gene').value.trim().toUpperCase();
-    CODES.forEach(c => Object.entries(idx[c]).forEach(([g, v]) => { if (q && !g.toUpperCase().includes(q)) return; if (matches(UI.parseIdx(v)) || !M.filtering) keys.push(g + '|' + c); }));
-    if (!keys.length) { banner('Nothing to export for this filter.', 'err'); return; }
-    const list = [];
-    for (let i = 0; i < keys.length; i += 400) { const d = await get(keys.slice(i, i + 400).map(k => 'res:' + k)); keys.slice(i, i + 400).forEach(k => d['res:' + k] && list.push(d['res:' + k])); }
-    csvDownload(list, `gene_cancer_research_${new Date().toISOString().slice(0, 10)}.csv`);
+    const b = (await get('batch')).batch;
+    if (!b || !b.genes.length) { banner('Research is empty — nothing to export.', 'err'); return; }
+    const d = await get(b.genes.map(x => 'res:' + x.g + '|' + b.code));
+    const items = [], notChecked = [];
+    b.genes.forEach(x => { const r = d['res:' + x.g + '|' + b.code]; if (!r || r.stale) notChecked.push(x.g); else if (GPC_BATCH.inScope(r, 'without')) items.push({ s: x.s, res: r }); });
+    if (!items.length) { banner(`No gene without research in this batch${notChecked.length ? ` (${notChecked.length} not checked yet)` : ''}.`, 'err'); return; }
+    const rows = GPC_BATCH.excelRows(items);
+    const bytes = GPC_XLSX.buildXlsx([{ name: 'Without research', rows, widths: GPC_BATCH.W }]);
+    const back = GPC_XLSX.readXlsxRows(bytes)['Without research'];
+    if (!back || back.length !== rows.length) { banner('Excel check failed — nothing was saved.', 'err'); return; }
+    const d0 = new Date(), day = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `${b.cancer}${b.code !== b.cancer ? '_' + b.code : ''}_without_research_${day}.xlsx`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    banner(`Excel saved: ${items.length} genes without research${notChecked.length ? `; ${notChecked.length} not checked yet were left out (${notChecked.slice(0, 5).join(', ')}${notChecked.length > 5 ? '…' : ''})` : ''}.`);
   };
 
   // ---------------- live updates ----------------
@@ -604,6 +626,7 @@
       const j = await loadJob();
       if (j.state !== 'blocked') start(); else { await addKeys(await takeInbox()); renderMatrix(); }
     }
+    if (ch.batch) { batch = ch.batch.newValue || null; renderMatrix(false); }
     if (Object.keys(ch).some(k => k.startsWith('idx:'))) { clearTimeout(window.__rg); window.__rg = setTimeout(renderMatrix, 500); }
   });
 

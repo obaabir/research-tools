@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cancer Projects</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="ui/tokens.css">
+<link rel="stylesheet" href="hovercard.css">
+<link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="expression.css">
+<link rel="stylesheet" href="projects.css">
+</head>
+<body class="gx" data-theme="dark">
+<div class="aurora" aria-hidden="true"></div>
+
+<header class="topbar gx-glass">
+  <div class="brand"><span class="logo" data-i="logo"></span><div><b>Paper Checker</b><small>Cancer gene discovery · per-cancer projects</small></div></div>
+  <nav class="tabs appnav" aria-label="Modules">
+    <a class="tab on" href="projects.html" aria-current="page">Projects</a>
+    <a class="tab" href="dashboard.html">Research</a>
+    <a class="tab" href="expression.html">Expression</a>
+  </nav>
+  <div class="run-pill" id="pill" role="status" aria-live="polite"><span class="dotp"></span><span id="pill-txt">Idle</span></div>
+  <div class="top-actions"><button class="btn icon" id="b-theme" aria-label="Switch light / dark theme"></button></div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar gx-glass" aria-label="Cancer projects">
+    <section class="sb-sec">
+      <div class="sb-h">Cancer projects <button class="btn link sb-act" id="b-new" data-i="plus">New</button></div>
+      <div class="chips" id="p-filter" role="radiogroup" aria-label="Project status filter"></div>
+      <div class="list" id="plist"></div>
+      <div class="hint" id="p-notice"></div>
+    </section>
+    <details class="sb-sec">
+      <summary class="sb-h" data-i="sliders">Gene filters</summary>
+      <label class="field"><span>Expression floor (TPM, tumor or normal median)</span><input type="number" id="o-floor" min="0" step="0.5"></label>
+      <label class="chk"><input type="checkbox" id="o-noncoding"> Flag lncRNA / pseudogene / antisense</label>
+      <label class="chk"><input type="checkbox" id="o-clone"> Flag clone-based IDs (RP11-…, AC…)</label>
+      <div class="hint" id="o-hgnc"></div>
+      <div class="hint">Flags never delete a gene: flagged genes stay visible, are skipped by default, and can be included with one click.</div>
+    </details>
+  </aside>
+
+  <main>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <section class="mx-panel gx-glass" aria-label="Projects">
+      <div class="mx-bar ex-bar">
+        <div class="ex-title"><b id="v-title">Overview</b> <span class="muted" id="v-sub"></span></div>
+        <div class="tabs" role="tablist" id="views">
+          <button class="tab on" data-v="overview" role="tab">All cancers</button>
+          <button class="tab" data-v="project" role="tab">Cancer dashboard</button>
+          <button class="tab" data-v="saved" role="tab">Saved results</button>
+          <button class="tab" data-v="ranking" role="tab">Global ranking</button>
+          <button class="tab" data-v="gene" role="tab">Gene search</button>
+          <button class="tab" data-v="report" role="tab">Report</button>
+        </div>
+      </div>
+      <div class="ex-tools" id="tools"></div>
+      <div class="mx-scroll ex-view" id="view" tabindex="0"></div>
+    </section>
+  </main>
+</div>
+
+<aside id="drawer" class="drawer gx-glass" hidden aria-label="Gene details">
+  <div class="drawer-h"><b id="d-title">Details</b><button class="btn icon" id="d-close" aria-label="Close" data-i="x"></button></div>
+  <div id="d-body"></div>
+</aside>
+<div id="toast" class="ex-toast gx-glass" role="status" hidden></div>
+<div id="dlg" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="dlg-h">
+  <div class="modal-box gx-glass dlg-box">
+    <div class="modal-h"><b id="dlg-h"></b><div class="top-actions"><button class="btn icon" id="dlg-x" aria-label="Close" data-i="x"></button></div></div>
+    <div id="dlg-body"></div>
+    <div class="run-btns dlg-btns" id="dlg-btns"></div>
+  </div>
+</div>
+
+<script src="ui/icons.js"></script>
+<script src="lib/rules.js"></script>
+<script src="lib/cancers.js"></script>
+<script src="lib/classify.js"></script>
+<script src="lib/ncbi.js"></script>
+<script src="lib/journal.js"></script>
+<script src="lib/paper.js"></script>
+<script src="lib/engine.js"></script>
+<script src="lib/expr.js"></script>
+<script src="lib/genes.js"></script>
+<script src="lib/store.js"></script>
+<script src="lib/projrun.js"></script>
+<script src="lib/priority.js"></script>
+<script src="lib/xlsx.js"></script>
+<script src="lib/exportbook.js"></script>
+<script src="lib/batch.js"></script>
+<script src="lib/runtime.js"></script>
+<script src="hovercard.js"></script>
+<script src="projects.js"></script>
+</body>
+</html>

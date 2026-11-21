@@ -113,3 +113,118 @@ node tests/dry-run.js <combos.json> <scholar_capture.jsonl> <out-dir>
 - **একই synonym একাধিক cancer-এ আছে:** যেমন "colorectal cancer" ধরা হয় COAD আর READ দুটোতেই, "NSCLC" ধরা হয় LUAD আর LUSC দুটোতেই।
 - **Font:** Inter বা JetBrains Mono তোমার কম্পিউটারে install করা থাকলে সেগুলোই ব্যবহার হয়। না থাকলে Segoe UI আর Cascadia Mono দিয়ে চলে। Font ফাইল extension-এর সাথে দেওয়া হয়নি।
 - **১০০% নির্ভুল না:** সন্দেহ থাকলে নিজে দেখে নাও।
+
+---
+
+# Expression tab (Expression Impact) — tumor vs normal, GEPIA2 থেকে
+
+Dashboard-এর উপরে **Research | Expression** ট্যাব। Expression ট্যাব gene list নিয়ে GEPIA2-এর **নিজস্ব** হিসাব পড়ে দেখায়: কোন cancer-এ gene-এর expression tumor-এ বেশি (▲) বা কম (▼), আর কতটা।
+
+## ডেটা কোথা থেকে আসে
+- **GEPIA2 "Differential Genes" টেবিল** (`differential_genes.php`, প্রতি cancer-এ একবার, মোট ৩১টা): tumor median, normal median, log2FC, q-value। এগুলো GEPIA2-এর নিজের ANOVA বা LIMMA হিসাব। একবার নামানোর পর cache-এ থাকে।
+- **GEPIA2 bar plot ডেটা** (`barplot.php`, প্রতি gene-এ একবার): ৩১টা cancer-এ tumor আর normal-এর median TPM।
+- **GEPIA2 gene lookup** (`call_gene_info.php`): শুধু যে symbol কোনো টেবিলে নেই, তার জন্য। Alias থেকে আসল নাম বের করে (যেমন HER2 → ERBB2), অচেনা নাম হলে "not found" দেখায়।
+- **ছবি পড়া হয় না:** chart-এর ছবি বা OCR থেকে কোনো সংখ্যা নেওয়া হয় না। দুইটা request-এর মাঝে ১.৫–৩ সেকেন্ড বিরতি থাকে। GEPIA2 request ফিরিয়ে দিলে (403/429) tool থেমে যায়।
+- **হিসাব:** log2FC = log2(tumor median+1) − log2(normal median+1)। Normal হলো TCGA normal + GTEx normal, GEPIA2-র মতোই।
+
+## Default নিয়ম (GEPIA2-এর default-এর মতো)
+- **Significant:** |log2FC| ≥ 1 এবং q ≤ 0.01, method ANOVA।
+- **|log2FC| < 1 হলে q নেই:** GEPIA2-এর server এমন gene-এর q-value দেয় না। তাই cutoff 1-এর নিচে নামানো যায় না, আর এসব cell "Not significant" দেখায়।
+- **MESO, UVM:** normal sample নেই, তাই তুলনা হয় না (×)।
+- **সতর্কবার্তা:** প্রতিটা cancer-এ normal ১০টার কম, শুধু GTEx normal, বা অন্য tissue (THYM ও DLBC-তে blood) হলে warning দেখায়, আর confidence কমে যায়।
+
+## View
+- **Heatmap:** রং দিয়ে log2FC দেখায় (লাল = tumor-এ বেশি, নীল = কম)। ▲/▼ চিহ্ন মানে significant।
+- **Bubble:** বৃত্তের আকার = significance, রং = দিক।
+- **Gene:** GEPIA2-এর মতো bar chart, নিচে সংখ্যার টেবিল।
+- **Rankings:** কত cancer-এ প্রভাব পড়েছে, প্রভাব কত বড়, আর কোন cancer-এ সবচেয়ে বেশি gene বদলেছে।
+- **Compare:** কয়েকটা gene পাশাপাশি, আর দুইটা run-এর তুলনা।
+- **By cancer:** একটা cancer বেছে নিলে সেখানকার gene গুলো ক্রম অনুযায়ী দেখায়।
+- **Research gap:** Research tool-এ ❌ বা ◐ পাওয়া gene, কিন্তু GEPIA2-এ বড় significant পরিবর্তন আছে। এটা শুধু **hypothesis**: expression বদলানো মানেই gene-টার কোনো কাজ প্রমাণিত না।
+- **Export:** SVG, PNG, CSV (Excel-এ খোলা যায়)।
+
+## Run আর Gene set
+- **Run:** প্রতিবারের analysis আলাদা "Run" হিসেবে save হয়, কোনোটা মুছে বা বদলে যায় না।
+  - Rename, Duplicate করা যায়। Delete করলে Trash-এ যায়, Undo করা যায়।
+  - Threshold বদলে **Save as new run** চাপলে নতুন run বানায়। এতে GEPIA2-এ নতুন কোনো request যায় না।
+- **Gene set:** নাম আর tag দেওয়া gene list। বানানো, edit, split, merge, gene বাদ দেওয়া সব করা যায়।
+- **Gene আনার উপায়:** paste করে, gene set থেকে, অথবা **From research** থেকে (Research tool-এর ❌/◐/⚠️/✅ ফলাফল)। Research tool-এর ফলাফল শুধু পড়া হয়, বদলানো হয় না।
+
+## Test
+```
+node tests/expr-tests.js
+```
+অফলাইন ৫৫টা test, GEPIA2-এ কোনো request যায় না।
+
+---
+
+# Projects tab — প্রতিটা cancer-এর আলাদা dashboard
+
+উপরের **Projects | Research | Expression** থেকে **Projects** খোলো। প্রতিটা cancer-এর জন্য একটা আলাদা project, অন্য cancer-এর সাথে মেশে না।
+
+## কাজের ধাপ
+1. **Gene list আনো:** GEPIA2 → Differential Genes → cancer বেছে **List** চাপো → panel-এর **📁 Send full list to Projects**। পুরো list আসে, শুধু প্রথম পাতা না। চাইলে GEPIA2-এর Download ফাইলও import করা যায়।
+2. **মোট সংখ্যা মিলাও:** GEPIA2 যে মোট gene দেখায় সেটা লিখে দিলে tool মিলিয়ে দেখে। কম বা বেশি হলে import বাতিল করে, কারণসহ।
+3. **কম গুরুত্বের gene চিহ্নিত হয়:** clone ID (RP11-…, AC…), lncRNA/pseudogene (HGNC file লাগবে), খুব কম expression (< 1 TPM)। এগুলো মুছে ফেলা হয় না, শুধু চিহ্ন পায় আর ডিফল্টে বাদ থাকে। "include" চেক করলে আবার যোগ হয়।
+4. **Screening চালাও:** **Start** চাপলে আগে PubMed/NCBI দেখে (Tier 1)। সেখানে পরিষ্কার প্রমাণ না পেলে Google Scholar-এ খোঁজে, প্রতি gene-এ সর্বোচ্চ ৩টা search। CAPTCHA এলে থেমে যায়, progress save থাকে। আবার Start চাপলে যেখানে থেমেছিল সেখান থেকে শুরু হয়।
+5. **ফলাফল দেখো:** প্রতিটা gene-এর status-এ click করলে paper, প্রমাণের লেখা, কোন search চালানো হয়েছে, কেন এই label, আর আগের সব screening-এর history দেখায়। নিজের সিদ্ধান্তও দিতে পারো, সেটাও log-এ লেখা থাকে।
+6. **Excel:** ৪টা sheet:
+   - README/Parameters
+   - Research Candidates (◐ Mention + ❌ None)
+   - Needs Review (⚠️ Unclear)
+   - Complete Audit History
+
+   ✅ Found gene candidate হিসেবে যায় না, তবে database থেকে কখনো মোছে না।
+7. **All cancers:** সব cancer-এর হিসাব এক টেবিলে।
+8. **Global ranking:** সব cancer মিলিয়ে candidate-দের ক্রম। দুইটা আলাদা দিক বিচার করে:
+   - **Novelty:** research কতটা হয়েছে।
+   - **Biological evidence:** প্রতিটা cancer-এর ভেতরে log2FC আর adj p-এর percentile, expression floor, আর normal sample-এর মান।
+
+   এখান থেকে Tier 1–5 ঠিক হয়, প্রতিটা ক্রমের সাথে এক লাইনে কারণ লেখা থাকে।
+9. **Gene search:** gene card, বাইরের link (GeneCards, NCBI, Ensembl, HPA, cBioPortal, GEPIA2), তোমার project-গুলোতে gene-টার অবস্থা, আর ৩৩টা cancer-এ tumor বনাম normal।
+10. **Report:** top candidate, পদ্ধতি আর সীমাবদ্ধতা। HTML বা PDF হিসেবে save করা যায়।
+
+## মনে রাখো
+- **Prioritization মানে প্রমাণ না:** কোনো gene-এর বিরুদ্ধে literature না থাকা মানে সেটা জৈবিকভাবে গুরুত্বপূর্ণ, এমন না।
+- **নেই এমন ডেটা দেখানো হয় না:** GEPIA2 sample-level ডেটা বা survival দেয় না, তাই box plot আর survival score দেখানো হয় না। বানিয়ে দেখানোর চেয়ে বাদ রাখা হয়েছে।
+- **CHOL, PCPG, SARC:** GEPIA2 এই তিনটার differential-expression table দেয়নি। তাই এগুলো **"?" (no call)** দেখায়, "not significant" না।
+- **Test:** `node tests/project-tests.js` (53টা offline test)।
+
+---
+
+## Research আর Saved results (২০২৬-১১-২১ fix)
+- **Research শুধু select করা gene দেখায়:** GEPIA-তে যে gene select করে "Check on Scholar" চাপো, Research-এ শুধু সেগুলোই দেখায়। ক্রম GEPIA-র পুরো list-এর ক্রম (#১, #২, …), উপরে লেখা থাকে "10 of 10 genes"। Column থাকে একটাই, যে cancer নিয়ে কাজ করছ সেটার।
+- **পাঠানোর পর selection খালি হয়:** তাই একই gene দুইবার যায় না। GEPIA-তে অন্য cancer বেছে নিলেও আগের selection মুছে যায়।
+- **Clear:** Research খালি করে (gene, status, গণনা, অপেক্ষার queue), আর GEPIA-র selection-ও খালি করে। চেক হওয়া ফলাফল মোছে না, সেগুলো Projects → **Saved results**-এ থাকে।
+- **Research → "Excel — without research":** শুধু research নেই এমন gene (◐ Mention, ❌ None, ⚠️ Unclear) নামায়। Unclear-এর পাশে "counted as without research" লেখা থাকে। ✅ Found কখনো এই ফাইলে যায় না।
+- **Projects → Saved results:** Research-এ চেক করা প্রতিটা gene cancer অনুযায়ী আলাদা জমা থাকে, list-এর ক্রমে। Refresh বা restart করলেও থাকে। Checkbox বা Select all দিয়ে বেছে নিয়ে Excel নামানো যায়, তিন রকমে: All / Only with research / Only without research।
+- **Projects-এর পুরো gene list:** আগের মতোই আছে, শুধু search box আর Start (screening) সরিয়ে দেওয়া হয়েছে।
+- **Test:** `node tests/batch-tests.js` (12টা)।
+
+---
+
+## Expression → Gene notes (GEPIA2 Quick Search)
+- **কী পড়ে:** GEPIA2-র General পেজে Quick Search-এ gene দিলে পেজটা যা দেখায়, সেখান থেকে সরাসরি পড়ে:
+  - gene তথ্য: Ensembl ID, Description, Alias, Summary
+  - bar plot-এর ভেতরের ডেটা: ৩১টা cancer-এ tumor আর normal-এর median TPM
+  - profile chart-এর cancer লেবেলের রং: লাল = tumor-এ বেশি, সবুজ = কম
+  - প্রতিটা cancer-এর T/N sample সংখ্যা
+
+  ছবি দেখে কোনো সংখ্যা আন্দাজ করা হয় না। যা পড়া যায়নি সেটা "not captured" লেখা থাকে। MESO আর UVM-এর bar plot-এ ডেটা নেই।
+- **কিভাবে চালাবে:** Expression → **Gene notes**-এ gene paste করো, অথবা **Import no-research genes** চাপো (Projects → Saved results থেকে, cancer আর status category হিসেবে আসে)। তারপর **Start** চাপো।
+  - GEPIA2-এর General পেজ খোলে, একটা একটা করে gene পড়ে, প্রতিটার মাঝে ৫–১০ সেকেন্ড বিরতি (বদলানো যায়)।
+  - Pause / Resume আছে।
+  - পেজ ৪৫ সেকেন্ডে লোড না হলে tool থেমে যায় আর gene-টাকে "failed" লেখে।
+- **নিজে search করলেও save হয়:** GEPIA2-তে নিজে Quick Search করলে সেই gene-ও save হয় ("Manual search" category-তে)।
+- **তালিকা:** পড়ার ক্রমে, category অনুযায়ী ভাগ করা। Gene-এর নামে click করলে ৩৩টা cancer-এর পুরো note দেখায়।
+- **Compare selected:** ক্রম অনুযায়ী টেবিল, Final gene আর সবচেয়ে শক্তিশালী cancer, আর একটা heatmap।
+  - **Score:** GEPIA2 যে cancer-গুলোতে লাল বা সবুজ দাগ দিয়েছে, সেগুলোর |log2FC| যোগফল। log2FC = log2((tumor+1)/(normal+1))।
+  - **কোন cancer গোনা হয়:** শুধু যেখানে tumor বা normal-এর median অন্তত ১ TPM।
+  - **উঁচু bar বা কাঁচা TPM দিয়ে ক্রম হয় না।** এটা শুধু expression-এর পার্থক্য দেখায়, gene-টা জৈবিকভাবে গুরুত্বপূর্ণ কিনা তার প্রমাণ না।
+- **Expression-এ এখন শুধু Gene notes দেখায়।** আগের Batch analysis লুকানো আছে, code মুছে ফেলা হয়নি।
+- **বড় তালিকা (১০–২০০ gene):** category-র পাশের checkbox দিয়ে পুরো category একবারে select করা যায়।
+  - **Compare টেবিল:** scroll হয়; #, Gene, Score বা Cancers affected-এর header-এ click করলে সেই অনুযায়ী সাজায়।
+  - **Heatmap:** প্রথমে top ৩০টা gene, তারপর "Show more" (আরো ৩০টা) বা "Show all"।
+  - **নতুন search হয় না:** Compare শুধু save করা ডেটা ব্যবহার করে, GEPIA2-এ নতুন কোনো search হয় না।
+- **GEPIA পেজে নিশ্চিত হওয়া:** প্রতিটা gene save হলে panel-এ লেখা আসে "✓ GENE saved — N genes in Gene notes"।
+- **Test:** `node tests/qsnotes-tests.js` (১৯টা, আসল NPTX2/EIF5AP4 পেজ-ডেটা দিয়ে)।

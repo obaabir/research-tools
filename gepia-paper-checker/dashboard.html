@@ -8,16 +8,22 @@
 <link rel="stylesheet" href="ui/tokens.css">
 <link rel="stylesheet" href="hovercard.css">
 <link rel="stylesheet" href="dashboard.css">
+<style>.appnav{margin-left:12px}.appnav .tab{display:inline-flex;align-items:center;text-decoration:none}</style>
 </head>
 <body class="gx" data-theme="dark">
 <div class="aurora" aria-hidden="true"></div>
 
 <header class="topbar gx-glass">
   <div class="brand"><span class="logo" data-i="logo"></span><div><b>Paper Checker</b><small>Gene × Cancer · research verification</small></div></div>
+  <nav class="tabs appnav" aria-label="Modules">
+    <a class="tab" href="projects.html">Projects</a>
+    <a class="tab on" href="dashboard.html" aria-current="page">Research</a>
+    <a class="tab" href="expression.html">Expression</a>
+  </nav>
   <div class="run-pill" id="pill" role="status" aria-live="polite"><span class="dotp"></span><span id="pill-txt">Idle</span></div>
   <div class="top-actions">
     <button class="btn ghost" id="b-review" data-i="review">Review</button>
-    <button class="btn ghost" id="b-csv" data-i="download">Export CSV</button>
+    <button class="btn ghost" id="b-csv" data-i="download" title="Excel with the genes of this batch that do NOT have research (Mention only, No relevant research, Unclear)">Excel — without research</button>
     <button class="btn icon" id="b-theme" aria-label="Switch light / dark theme"></button>
   </div>
 </header>
@@ -39,7 +45,7 @@
       </dl>
       <div class="now" id="st-now"></div>
       <div class="sb-msg" id="st-msg"></div>
-      <button class="btn link" id="b-clearq">Clear queue</button>
+      <button class="btn link" id="b-clearq" title="Empty this Research view and the waiting queue, and reset the selection on the GEPIA page. Saved results stay in Projects → Saved results.">Clear</button>
     </section>
 
     <section class="sb-sec">
@@ -108,7 +114,7 @@
     <div id="banner" class="banner" role="alert" hidden></div>
     <section class="mx-panel gx-glass" aria-label="Results matrix">
       <div class="mx-bar">
-        <div><b>Results</b> <span class="muted" id="mx-sub"></span></div>
+        <div><b id="mx-title">Results</b> <span class="muted" id="mx-sub"></span></div>
         <div class="muted" id="mx-hint">Hover a cell for evidence · click to pin · Enter for details</div>
       </div>
       <div class="mx-scroll" id="mx" role="grid" aria-label="Genes by cancers" tabindex="0"></div>
@@ -140,7 +146,7 @@
         <button role="tab" class="tab on" data-t="needs">Needs review</button>
         <button role="tab" class="tab" data-t="spot">Spot-check sample</button>
       </div>
-      <div class="top-actions"><button class="btn" id="r-resample" data-i="shuffle">New sample</button><button class="btn" id="r-csv" data-i="download">CSV</button><button class="btn icon" id="r-close" aria-label="Close" data-i="x"></button></div>
+      <div class="top-actions"><button class="btn" id="r-resample" data-i="shuffle">New sample</button><button class="btn" id="r-csv" data-i="download" hidden>CSV</button><button class="btn icon" id="r-close" aria-label="Close" data-i="x"></button></div>
     </div>
     <div class="hint" id="r-hint"></div>
     <div class="r-table-wrap"><table class="r-table" id="r-table"></table></div>
@@ -155,6 +161,8 @@
 <script src="lib/journal.js"></script>
 <script src="lib/paper.js"></script>
 <script src="lib/engine.js"></script>
+<script src="lib/batch.js"></script>
+<script src="lib/xlsx.js"></script>
 <script src="hovercard.js"></script>
 <script src="dashboard.js"></script>
 </body>

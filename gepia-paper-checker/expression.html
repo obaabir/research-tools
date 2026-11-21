@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expression Impact</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="ui/tokens.css">
+<link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="expression.css">
+<link rel="stylesheet" href="expnotes.css">
+</head>
+<body class="gx" data-theme="dark">
+<div class="aurora" aria-hidden="true"></div>
+
+<header class="topbar gx-glass">
+  <div class="brand"><span class="logo" data-i="logo"></span><div><b>Paper Checker</b><small>Gene × Cancer · expression impact</small></div></div>
+  <nav class="tabs appnav" aria-label="Modules">
+    <a class="tab" href="projects.html">Projects</a>
+    <a class="tab" href="dashboard.html">Research</a>
+    <a class="tab on" href="expression.html" aria-current="page">Expression</a>
+  </nav>
+  <div class="run-pill" id="pill" role="status" aria-live="polite"><span class="dotp"></span><span id="pill-txt">Idle</span></div>
+  <div class="top-actions">
+    <button class="btn icon" id="b-theme" aria-label="Switch light / dark theme"></button>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar gx-glass" aria-label="Controls">
+    <div class="tabs mode-tabs" role="tablist" aria-label="Expression mode">
+      <button class="tab on" data-mode="notes" role="tab">Gene notes (Quick Search)</button>
+      <button class="tab" data-mode="batch" role="tab">Batch analysis</button>
+    </div>
+    <div id="notes-side">
+      <section class="sb-sec">
+        <div class="sb-h">Read genes from GEPIA2</div>
+        <textarea id="qs-genes" rows="5" placeholder="Genes to read (spaces, commas or new lines)" aria-label="Genes to read"></textarea>
+        <div class="qs-import">
+          <select id="qs-imp-c" aria-label="Cancer to import from"></select>
+          <button class="btn" id="qs-imp">Import no-research genes</button>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Delay min (s)</span><input type="number" id="qs-dmin" min="1" value="5"></label>
+          <label class="field"><span>Delay max (s)</span><input type="number" id="qs-dmax" min="1" value="10"></label>
+        </div>
+        <div class="run-btns" style="margin-top:8px">
+          <button class="btn primary" id="qs-start" data-i="play">Start</button>
+          <button class="btn" id="qs-pause" data-i="pause" disabled>Pause</button>
+        </div>
+        <div class="now" id="qs-prog"></div>
+        <div class="sb-msg" id="qs-msg"></div>
+        <div class="hint">The GEPIA2 General page opens in a tab and reads one gene at a time. Genes you search there yourself are saved too.</div>
+      </section>
+    </div>
+    <div id="batch-side" hidden>
+    <section class="sb-sec">
+      <div class="sb-h">New analysis</div>
+      <div class="tabs src-tabs" role="tablist">
+        <button class="tab on" data-src="paste" role="tab">Paste</button>
+        <button class="tab" data-src="set" role="tab">Gene set</button>
+        <button class="tab" data-src="research" role="tab">From research</button>
+      </div>
+      <div data-pane="paste">
+        <textarea id="in-genes" rows="4" placeholder="IGF2 NPTX2 EIF5AP4 … (spaces, commas or new lines)" aria-label="Gene symbols"></textarea>
+        <button class="btn link" id="b-saveset">Save these genes as a gene set</button>
+      </div>
+      <div data-pane="set" hidden>
+        <label class="field"><span>Gene set</span><select id="in-set"></select></label>
+      </div>
+      <div data-pane="research" hidden>
+        <label class="field"><span>Research results from</span><select id="in-rds"></select></label>
+        <div class="stchips" id="in-rst"></div>
+        <div class="hint" id="in-rcount"></div>
+      </div>
+      <label class="field"><span>Run name</span><input type="text" id="in-name" placeholder="e.g. COAD no-research genes"></label>
+      <div class="row3">
+        <label class="field"><span>|log2FC| ≥</span><input type="number" id="in-fc" min="1" step="0.1"></label>
+        <label class="field"><span>q ≤</span><input type="number" id="in-q" min="0" max="1" step="0.001"></label>
+        <label class="field"><span>Method</span><select id="in-method"><option>ANOVA</option><option>LIMMA</option></select></label>
+      </div>
+      <div class="hint">GEPIA2 defaults: |log2FC| 1, q 0.01, ANOVA. GEPIA2 only reports q for |log2FC| ≥ 1, so the cutoff can't go below 1.</div>
+      <div class="run-btns" style="margin-top:8px">
+        <button class="btn primary" id="b-start" data-i="play">Start</button>
+        <button class="btn" id="b-pause" data-i="pause" disabled>Pause</button>
+      </div>
+      <div class="prog"><div class="prog-bar"><div id="st-bar"></div></div><span id="st-pct" class="num">0%</span></div>
+      <div class="now" id="st-now"></div>
+      <div class="sb-msg" id="st-msg"></div>
+      <div class="hint" id="st-cache"></div>
+    </section>
+
+    <section class="sb-sec">
+      <div class="sb-h">Runs <button class="btn link sb-act" id="b-trash">Trash</button></div>
+      <div class="list" id="runs"></div>
+    </section>
+
+    <section class="sb-sec">
+      <div class="sb-h">Gene sets <button class="btn link sb-act" id="b-merge" disabled>Merge selected</button></div>
+      <div class="list" id="sets"></div>
+    </section>
+
+    <section class="sb-sec">
+      <div class="sb-h">Data</div>
+      <div class="hint" id="data-src"></div>
+      <button class="btn link" id="b-refresh">Re-download GEPIA2 tables</button>
+    </section>
+    </div>
+  </aside>
+
+  <main>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <section class="mx-panel gx-glass" id="notes-main" aria-label="Gene notes">
+      <div class="mx-bar">
+        <div><b>Gene notes</b> <span class="muted" id="qs-count"></span></div>
+        <button class="btn primary" id="qs-compare" disabled>Compare selected</button>
+      </div>
+      <div class="mx-scroll ex-view" id="qs-view" tabindex="0"></div>
+    </section>
+    <section class="mx-panel gx-glass" id="batch-main" hidden aria-label="Expression results">
+      <div class="mx-bar ex-bar">
+        <div class="ex-title"><b id="v-title">Expression</b> <span class="muted" id="v-sub"></span></div>
+        <div class="tabs" role="tablist" id="views">
+          <button class="tab on" data-v="heat" role="tab">Heatmap</button>
+          <button class="tab" data-v="bubble" role="tab">Bubble</button>
+          <button class="tab" data-v="gene" role="tab">Gene</button>
+          <button class="tab" data-v="rank" role="tab">Rankings</button>
+          <button class="tab" data-v="compare" role="tab">Compare</button>
+          <button class="tab" data-v="cancer" role="tab">By cancer</button>
+          <button class="tab" data-v="gap" role="tab">Research gap</button>
+        </div>
+      </div>
+      <div class="ex-tools" id="tools">
+        <div class="search"><span data-i="search"></span><input type="search" id="f-gene" placeholder="Filter genes…" aria-label="Filter genes"></div>
+        <label class="field inl"><span>Pattern</span><select id="f-pat"><option value="">Any</option></select></label>
+        <label class="field inl"><span>Sort</span><select id="f-sort">
+          <option value="input">Input order</option><option value="count">Affected cancers</option><option value="effect">Mean |log2FC|</option><option value="name">Name</option></select></label>
+        <label class="field inl"><span>View |log2FC| ≥</span><input type="number" id="v-fc" min="1" step="0.1"></label>
+        <label class="field inl"><span>q ≤</span><input type="number" id="v-q" min="0" max="1" step="0.001"></label>
+        <button class="btn" id="b-asnew" hidden>Save as new run</button>
+        <span class="grow"></span>
+        <button class="btn ghost" id="x-svg" data-i="download">SVG</button>
+        <button class="btn ghost" id="x-png" data-i="download">PNG</button>
+        <button class="btn ghost" id="x-csv" data-i="download">CSV</button>
+      </div>
+      <div class="legend-bar" id="legend"></div>
+      <div class="mx-scroll ex-view" id="view" tabindex="0"></div>
+    </section>
+  </main>
+</div>
+
+<div id="tip" class="ex-tip gx-glass" role="tooltip" hidden></div>
+<div id="toast" class="ex-toast gx-glass" role="status" hidden></div>
+
+<div id="dlg" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="dlg-h">
+  <div class="modal-box gx-glass dlg-box">
+    <div class="modal-h"><b id="dlg-h"></b><div class="top-actions"><button class="btn icon" id="dlg-x" aria-label="Close" data-i="x"></button></div></div>
+    <div id="dlg-body"></div>
+    <div class="run-btns dlg-btns" id="dlg-btns"></div>
+  </div>
+</div>
+
+<script src="ui/icons.js"></script>
+<script src="lib/cancers.js"></script>
+<script src="lib/expr.js"></script>
+<script src="expression.js"></script>
+<script src="lib/qsnotes.js"></script>
+<script src="expnotes.js"></script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "GEPIA Paper Checker",
-  "version": "4.0.0",
-  "description": "Gene x cancer research verification: Google Scholar by default, optional PubMed/journal-page verification, evidence per paper.",
+  "version": "4.1.0",
+  "description": "Gene x cancer research verification (Google Scholar, optional PubMed/journal pages) + expression impact from GEPIA2 (tumor vs normal).",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -11,20 +11,30 @@
   },
   "action": {
     "default_title": "GEPIA Paper Checker — open dashboard",
-    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" }
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
   },
-  "permissions": ["storage", "unlimitedStorage"],
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
   "host_permissions": [
     "https://scholar.google.com/*",
     "https://scholar.google.com.bd/*",
-    "https://www.google.com/sorry/*"
+    "https://www.google.com/sorry/*",
+    "http://gepia2.cancer-pku.cn/*"
   ],
   "optional_host_permissions": [
     "https://eutils.ncbi.nlm.nih.gov/*",
     "https://*/*",
     "http://*/*"
   ],
-  "background": { "service_worker": "background.js" },
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
       "matches": [
@@ -33,18 +43,39 @@
         "http://gepia.cancer-pku.cn/*",
         "https://gepia.cancer-pku.cn/*"
       ],
-      "js": ["ui/icons.js", "lib/cancers.js", "hovercard.js", "content.js"],
-      "css": ["ui/tokens.css", "content.css", "hovercard.css"],
+      "js": [
+        "ui/icons.js",
+        "lib/cancers.js",
+        "hovercard.js",
+        "lib/batch.js",
+        "lib/qsnotes.js",
+        "lib/qsdriver.js",
+        "content.js"
+      ],
+      "css": [
+        "ui/tokens.css",
+        "content.css",
+        "hovercard.css"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://scholar.google.com/scholar*", "https://scholar.google.com.bd/scholar*"],
-      "js": ["scholar.js"],
+      "matches": [
+        "https://scholar.google.com/scholar*",
+        "https://scholar.google.com.bd/scholar*"
+      ],
+      "js": [
+        "scholar.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://www.google.com/sorry/*"],
-      "js": ["sorry.js"],
+      "matches": [
+        "https://www.google.com/sorry/*"
+      ],
+      "js": [
+        "sorry.js"
+      ],
       "run_at": "document_idle"
     }
   ]
